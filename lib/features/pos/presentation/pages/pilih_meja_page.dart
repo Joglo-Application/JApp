@@ -59,8 +59,6 @@ class _Meja {
       );
 }
 
-const _kTanpaZona = 'Tanpa Zona';
-
 /// Memetakan `meja.status` dari backend ke status lokal halaman.
 /// Backend tidak punya status `blocked` — itu hanya aksi lokal di FE.
 _MejaStatus _mapMejaStatus(String s) => switch (s) {
@@ -97,20 +95,44 @@ class _PilihMejaPageState extends State<PilihMejaPage> {
     _load();
   }
 
-  /// Memuat meja dari backend (GET /meja); zona tab dibangun dari nilai `zona`.
+  /// Memuat meja dari backend (GET /area + /meja). Seksi/tab dibangun mengikuti
+  /// **area** (lantai/zona dari Layout Toko); meja tanpa area memakai `zona`
+  /// lama, dan yang tak punya keduanya masuk "Tanpa Zona".
   Future<void> _load() async {
     try {
-      final models = await _datasource.fetchMeja();
+      final all = await _datasource.fetchMeja();
       if (!mounted) return;
-      final zonaNames = <String>{for (final m in models) m.zona ?? _kTanpaZona};
+
+      // POS mengikuti Layout Toko: hanya tampilkan meja yang sudah dikaitkan ke
+      // sebuah area. Meja lama ber-`zona` (mis. "Indoor") atau tanpa area
+      // (mis. "Lesehan") tidak muncul di sini — owner dapat menambahkannya ke
+      // denah lewat Pengaturan → Layout Toko.
+      final models = all.where((m) => m.areaNama != null).toList();
+
+      // urutan area (dari owner) per nama area, untuk mengurutkan seksi.
+      final urutanArea = <String, int>{};
+      for (final m in models) {
+        if (m.areaNama != null && m.areaUrutan != null) {
+          urutanArea[m.areaNama!] = m.areaUrutan!;
+        }
+      }
+
+      final groups = <String>{for (final m in models) m.areaNama!}.toList()
+        ..sort((a, b) {
+          final ua = urutanArea[a] ?? 0;
+          final ub = urutanArea[b] ?? 0;
+          if (ua != ub) return ua.compareTo(ub);
+          return a.toLowerCase().compareTo(b.toLowerCase());
+        });
+
       setState(() {
-        _zones = zonaNames.map((z) => _Zone(id: z, name: z)).toList();
+        _zones = groups.map((z) => _Zone(id: z, name: z)).toList();
         _tables = models
             .map((m) => _Meja(
                   id: m.mejaId.toString(),
                   name: m.nomor,
                   status: _mapMejaStatus(m.status),
-                  zoneId: m.zona ?? _kTanpaZona,
+                  zoneId: m.areaNama!,
                 ))
             .toList();
         if (_zoneIndex >= _zones.length) _zoneIndex = 0;
@@ -377,10 +399,12 @@ class _PilihMejaPageState extends State<PilihMejaPage> {
                       ),
                     )
                   : _tabIndex == 0
-                  ? _TableGrid(
-                      tables: _filteredTables,
-                      onTableTap: _onTableTap,
-                    )
+                  ? (_zones.isEmpty
+                      ? const _NoMejaEmptyState()
+                      : _TableGrid(
+                          tables: _filteredTables,
+                          onTableTap: _onTableTap,
+                        ))
                   : _TransaksiMejaContent(
                       meja: _selectedMeja,
                       onKosongkanMeja: () {
@@ -419,6 +443,10 @@ class _PilihMejaPageState extends State<PilihMejaPage> {
               _ZoneSelector(
                 zones: _zones,
                 selectedIndex: _zoneIndex,
+                counts: {
+                  for (final z in _zones)
+                    z.id: _tables.where((m) => m.zoneId == z.id).length,
+                },
                 onZoneSelected: (i) => setState(() {
                   _zoneIndex = i;
                   _selectedMeja = null;
@@ -572,6 +600,42 @@ class _HeaderTabBar extends StatelessWidget {
 }
 
 // ── Table grid ────────────────────────────────────────────────────────────────
+
+class _NoMejaEmptyState extends StatelessWidget {
+  const _NoMejaEmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.table_restaurant_rounded,
+                size: 56, color: Colors.grey.shade400),
+            const SizedBox(height: AppSpacing.x3),
+            Text(
+              'Belum ada meja pada denah',
+              style: AppTypography.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.onSurface,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x1),
+            Text(
+              'Tambahkan area & meja lewat\nPengaturan → Layout Toko.',
+              textAlign: TextAlign.center,
+              style: AppTypography.textTheme.bodySmall?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _TableGrid extends StatelessWidget {
   const _TableGrid({required this.tables, required this.onTableTap});
@@ -1512,37 +1576,107 @@ class _ZoneSelector extends StatelessWidget {
     required this.zones,
     required this.selectedIndex,
     required this.onZoneSelected,
+    required this.counts,
   });
 
   final List<_Zone> zones;
   final int selectedIndex;
   final ValueChanged<int> onZoneSelected;
+  final Map<String, int> counts;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: List.generate(zones.length, (index) {
-        final isSelected = index == selectedIndex;
-        return Expanded(
-          child: Material(
-            color: isSelected ? AppColors.primary : Colors.grey.shade400,
-            child: InkWell(
-              onTap: () => onZoneSelected(index),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.x4),
-                child: Text(
-                  zones[index].name,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.textTheme.titleSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.outlineVariant)),
+      ),
+      child: SizedBox(
+        height: 56,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x3,
+            vertical: AppSpacing.x2,
+          ),
+          itemCount: zones.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.x2),
+          itemBuilder: (context, index) {
+            final selected = index == selectedIndex;
+            final zone = zones[index];
+            final count = counts[zone.id] ?? 0;
+            return Material(
+              color: selected ? AppColors.primary : AppColors.background,
+              borderRadius: AppRadius.full,
+              child: InkWell(
+                onTap: () => onZoneSelected(index),
+                borderRadius: AppRadius.full,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x4,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.full,
+                    border: Border.all(
+                      color: selected
+                          ? AppColors.primary
+                          : AppColors.outlineVariant,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.table_restaurant_rounded,
+                        size: 16,
+                        color: selected
+                            ? AppColors.onPrimary
+                            : AppColors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: AppSpacing.x2),
+                      Text(
+                        zone.name,
+                        style: AppTypography.textTheme.titleSmall?.copyWith(
+                          color: selected
+                              ? AppColors.onPrimary
+                              : AppColors.onSurface,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.x2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? AppColors.onPrimary.withValues(alpha: 0.25)
+                              : AppColors.onSurfaceVariant
+                                  .withValues(alpha: 0.15),
+                          borderRadius: AppRadius.full,
+                        ),
+                        child: Text(
+                          '$count',
+                          style:
+                              AppTypography.textTheme.labelSmall?.copyWith(
+                            color: selected
+                                ? AppColors.onPrimary
+                                : AppColors.onSurfaceVariant,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ),
-        );
-      }),
+            );
+          },
+        ),
+      ),
     );
   }
 }

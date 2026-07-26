@@ -35,6 +35,7 @@ class _OwnerPengaturanLayoutTokoPageState
   }
 
   Future<void> _muat() async {
+    setState(() => _memuat = true);
     try {
       final rows = await _datasource.fetchLayouts();
       if (!mounted) return;
@@ -61,7 +62,7 @@ class _OwnerPengaturanLayoutTokoPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
@@ -71,39 +72,109 @@ class _OwnerPengaturanLayoutTokoPageState
               thickness: 1,
               color: AppColors.outlineVariant,
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.x4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Denah Restoran',
-                          style: AppTypography.textTheme.titleSmall?.copyWith(
-                            color: AppColors.onSurface,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const Spacer(),
-                        _TambahButton(onTap: _onTambahLayout),
-                      ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                AppSpacing.x4,
+                AppSpacing.x4,
+                AppSpacing.x3,
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    'Denah Restoran',
+                    style: AppTypography.textTheme.titleSmall?.copyWith(
+                      color: AppColors.onSurface,
+                      fontWeight: FontWeight.bold,
                     ),
-                    const SizedBox(height: AppSpacing.x4),
-                    if (_memuat)
-                      const Center(child: CircularProgressIndicator())
-                    else
-                      for (var i = 0; i < _layouts.length; i++) ...[
-                        if (i > 0) const SizedBox(height: AppSpacing.x3),
-                        _LayoutCard(
-                          data: _layouts[i],
-                          onEdit: () => _onEditLayout(i),
+                  ),
+                  if (!_memuat) ...[
+                    const SizedBox(width: AppSpacing.x2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: AppRadius.full,
+                      ),
+                      child: Text(
+                        '${_layouts.length}',
+                        style: AppTypography.textTheme.labelMedium?.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ],
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  _TambahButton(onTap: _onTambahLayout),
+                ],
+              ),
+            ),
+            if (!_memuat && _layouts.length > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x4,
+                  0,
+                  AppSpacing.x4,
+                  AppSpacing.x2,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.swap_vert_rounded,
+                      size: 15,
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'Seret untuk mengurutkan — urutan atas = paling kiri '
+                        'di Pilih Meja POS.',
+                        style: AppTypography.textTheme.bodySmall?.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
+            Expanded(
+              child: _memuat
+                  ? const Center(child: CircularProgressIndicator())
+                  : _layouts.isEmpty
+                  ? const _EmptyState()
+                  : ReorderableListView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.x4,
+                        0,
+                        AppSpacing.x4,
+                        AppSpacing.x4,
+                      ),
+                      itemCount: _layouts.length,
+                      buildDefaultDragHandles: false,
+                      onReorderItem: _onReorder,
+                      itemBuilder: (_, i) => Padding(
+                        key: ValueKey(_layouts[i].areaId),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.x3),
+                        child: _LayoutCard(
+                          data: _layouts[i],
+                          onEdit: () => _onEditLayout(i),
+                          dragHandle: ReorderableDragStartListener(
+                            index: i,
+                            child: const MouseRegion(
+                              cursor: SystemMouseCursors.grab,
+                              child: Icon(
+                                Icons.drag_indicator_rounded,
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -112,29 +183,39 @@ class _OwnerPengaturanLayoutTokoPageState
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Padding(
+    return Container(
+      color: AppColors.surface,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.x4,
         vertical: AppSpacing.x3,
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          Icon(Icons.grid_view_rounded, size: 22, color: AppColors.primary),
+          const SizedBox(width: AppSpacing.x2),
           Text(
             'Layout Toko',
             style: AppTypography.textTheme.titleMedium?.copyWith(
-              color: AppColors.onSurface,
+              color: AppColors.primary,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(width: AppSpacing.x3),
+          const Spacer(),
+          InkWell(
+            onTap: _memuat ? null : _muat,
+            borderRadius: AppRadius.full,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.refresh_rounded, size: 22),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x2),
           InkWell(
             onTap: () => context.pop(),
             borderRadius: AppRadius.full,
-            child: const Icon(
-              Icons.close_rounded,
-              color: AppColors.onSurface,
-              size: 24,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close_rounded, size: 24),
             ),
           ),
         ],
@@ -186,6 +267,23 @@ class _OwnerPengaturanLayoutTokoPageState
     }
     await _muat();
   }
+
+  /// Simpan urutan baru setelah drag. `newIndex` dari [onReorderItem] sudah
+  /// disesuaikan (indeks final setelah item dipindah).
+  Future<void> _onReorder(int oldIndex, int newIndex) async {
+    setState(() {
+      final item = _layouts.removeAt(oldIndex);
+      _layouts.insert(newIndex, item);
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _datasource.reorder(_layouts.map((l) => l.areaId).toList());
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      await _muat(); // pulihkan urutan asli bila gagal simpan
+    }
+  }
 }
 
 // ── Tambah button ────────────────────────────────────────────────────────────
@@ -235,55 +333,190 @@ class _TambahButton extends StatelessWidget {
 // ── Layout card ──────────────────────────────────────────────────────────────
 
 class _LayoutCard extends StatelessWidget {
-  const _LayoutCard({required this.data, required this.onEdit});
+  const _LayoutCard({
+    required this.data,
+    required this.onEdit,
+    this.dragHandle,
+  });
 
   final LayoutTokoData data;
   final VoidCallback onEdit;
+  final Widget? dragHandle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.md,
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          if (dragHandle != null)
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.x2),
+              child: dragHandle,
+            ),
+          Expanded(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onEdit,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    dragHandle != null ? AppSpacing.x2 : AppSpacing.x4,
+                    AppSpacing.x4,
+                    AppSpacing.x4,
+                    AppSpacing.x4,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.12),
+                              borderRadius: AppRadius.sm,
+                            ),
+                            child: Icon(
+                              Icons.layers_rounded,
+                              size: 20,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.x3),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  data.nama,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                Text(
+                                  '${data.meja.length} meja',
+                                  style: AppTypography.textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 15,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Edit',
+                                style: AppTypography.textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
+                      if (data.meja.isEmpty)
+                        Text(
+                          'Belum ada meja.',
+                          style: AppTypography.textTheme.bodySmall?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: AppSpacing.x2,
+                          runSpacing: AppSpacing.x2,
+                          children: [
+                            for (final nomor in data.meja)
+                              _MejaChip(nomor: nomor),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MejaChip extends StatelessWidget {
+  const _MejaChip({required this.nomor});
+
+  final String nomor;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x4,
-        vertical: AppSpacing.x4,
+        horizontal: AppSpacing.x3,
+        vertical: 6,
       ),
       decoration: BoxDecoration(
-        border: Border.all(color: AppColors.outline),
-        borderRadius: AppRadius.md,
+        color: AppColors.background,
+        borderRadius: AppRadius.sm,
+        border: Border.all(color: AppColors.outlineVariant),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  data.nama,
-                  style: AppTypography.textTheme.bodyLarge?.copyWith(
-                    color: AppColors.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.x1),
-                Text(
-                  data.meja.join(',  '),
-                  style: AppTypography.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          Icon(
+            Icons.table_restaurant_rounded,
+            size: 13,
+            color: AppColors.onSurfaceVariant,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            nomor,
+            style: AppTypography.textTheme.labelMedium?.copyWith(
+              color: AppColors.onSurface,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(width: AppSpacing.x3),
-          GestureDetector(
-            onTap: onEdit,
-            child: Text(
-              'Edit',
-              style: AppTypography.textTheme.bodyMedium?.copyWith(
-                color: AppColors.primary,
-                fontWeight: FontWeight.bold,
-              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.grid_view_rounded, size: 52, color: Colors.grey.shade400),
+          const SizedBox(height: AppSpacing.x3),
+          Text(
+            'Belum ada denah. Tambahkan lantai/area meja.',
+            textAlign: TextAlign.center,
+            style: AppTypography.textTheme.bodyMedium?.copyWith(
+              color: AppColors.onSurfaceVariant,
             ),
           ),
         ],

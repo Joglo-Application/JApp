@@ -5,17 +5,23 @@ class MetodePembayaranModel {
     required this.metodeId,
     required this.nama,
     required this.kode,
+    this.urutan = 0,
+    this.isActive = true,
   });
 
   final int metodeId;
   final String nama;
   final String kode;
+  final int urutan;
+  final bool isActive;
 
   factory MetodePembayaranModel.fromJson(Map<String, dynamic> json) =>
       MetodePembayaranModel(
         metodeId: (json['metodeId'] as num).toInt(),
         nama: (json['nama'] ?? '').toString(),
         kode: (json['kode'] ?? 'cash').toString(),
+        urutan: (json['urutan'] as num?)?.toInt() ?? 0,
+        isActive: json['isActive'] as bool? ?? true,
       );
 }
 
@@ -61,6 +67,27 @@ class MetodePembayaranRemoteDatasource {
       await _client.dio.post<Map<String, dynamic>>(
         '/metode-pembayaran',
         data: {'nama': nama, 'kode': kode, 'urutan': urutan},
+      );
+    } catch (e) {
+      throw _client.toApiException(e);
+    }
+  }
+
+  /// PATCH /metode-pembayaran/:id — perbarui metode (owner/admin).
+  Future<void> update(
+    int metodeId, {
+    String? nama,
+    String? kode,
+    bool? isActive,
+  }) async {
+    try {
+      await _client.dio.patch<Map<String, dynamic>>(
+        '/metode-pembayaran/$metodeId',
+        data: {
+          'nama': ?nama,
+          'kode': ?kode,
+          'isActive': ?isActive,
+        },
       );
     } catch (e) {
       throw _client.toApiException(e);

@@ -152,6 +152,21 @@ class LayoutTokoRemoteDatasource {
     }
   }
 
+  /// Menyimpan urutan denah: `urutan` tiap area = posisinya di daftar (0 = atas
+  /// = paling kiri di layar Pilih Meja POS). Dipanggil setelah owner men-drag.
+  Future<void> reorder(List<int> areaIdsInOrder) async {
+    try {
+      for (var i = 0; i < areaIdsInOrder.length; i++) {
+        await _client.dio.patch<Map<String, dynamic>>(
+          '/area/${areaIdsInOrder[i]}',
+          data: {'urutan': i},
+        );
+      }
+    } catch (e) {
+      throw _client.toApiException(e);
+    }
+  }
+
   /// Menghapus area. Mejanya tidak ikut terhapus — server melepas kaitannya
   /// (area_id jadi null), supaya riwayat pesanan pada meja itu tetap utuh.
   Future<void> deleteLayout(int areaId) async {

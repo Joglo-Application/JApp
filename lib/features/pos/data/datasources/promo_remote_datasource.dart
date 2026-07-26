@@ -9,6 +9,10 @@ class PromoModel {
     required this.nilai,
     this.promoId = 0,
     this.mulai,
+    this.berakhir,
+    this.maxDiskon,
+    this.minBelanja,
+    this.isActive = true,
   });
 
   final int promoId;
@@ -19,6 +23,10 @@ class PromoModel {
   final String tipe;
   final double nilai;
   final String? mulai;
+  final String? berakhir;
+  final int? maxDiskon;
+  final int? minBelanja;
+  final bool isActive;
 
   factory PromoModel.fromJson(Map<String, dynamic> json) => PromoModel(
         promoId: (json['promoId'] as num?)?.toInt() ?? 0,
@@ -27,6 +35,10 @@ class PromoModel {
         tipe: (json['tipe'] ?? 'amount').toString(),
         nilai: (json['nilai'] as num?)?.toDouble() ?? 0,
         mulai: json['mulai'] as String?,
+        berakhir: json['berakhir'] as String?,
+        maxDiskon: (json['maxDiskon'] as num?)?.toInt(),
+        minBelanja: (json['minBelanja'] as num?)?.toInt(),
+        isActive: json['isActive'] as bool? ?? true,
       );
 
   /// Label ringkas, mis. "Diskon 5%" atau "Diskon Rp10.000".
@@ -79,6 +91,36 @@ class PromoRemoteDatasource {
           if (maxDiskon != null && maxDiskon > 0) 'maxDiskon': maxDiskon,
           'mulai': ?mulai,
           'berakhir': ?berakhir,
+        },
+      );
+    } catch (e) {
+      throw _client.toApiException(e);
+    }
+  }
+
+  /// PATCH /promo/:id — perbarui promo (owner/admin). Nilai `null` pada
+  /// maxDiskon/mulai/berakhir mengosongkan field tersebut di server.
+  Future<void> updatePromo(
+    int promoId, {
+    required String kode,
+    required String nama,
+    required String tipe,
+    required double nilai,
+    int? maxDiskon,
+    String? mulai,
+    String? berakhir,
+  }) async {
+    try {
+      await _client.dio.patch<Map<String, dynamic>>(
+        '/promo/$promoId',
+        data: {
+          'kode': kode,
+          'nama': nama,
+          'tipe': tipe,
+          'nilai': nilai,
+          'maxDiskon': (maxDiskon != null && maxDiskon > 0) ? maxDiskon : null,
+          'mulai': mulai,
+          'berakhir': berakhir,
         },
       );
     } catch (e) {

@@ -10,6 +10,9 @@ abstract interface class ShiftKasRemoteDatasource {
 
   /// Daftar shift lampau (terbaru dulu) untuk layar Riwayat.
   Future<List<ShiftKasModel>> fetchHistory();
+
+  /// Daftar shift dalam rentang tanggal (terbaru dulu) — layar Ringkasan Shift.
+  Future<List<ShiftKasModel>> fetchRange(DateTime from, DateTime to);
   Future<ShiftKasModel> startShift(int kasAwal);
   Future<ShiftKasModel> addEntry(
     int shiftId, {
@@ -74,6 +77,26 @@ class ShiftKasRemoteDatasourceImpl implements ShiftKasRemoteDatasource {
       final rows = res.data?['data'] as List<dynamic>? ?? const [];
       final list = rows.map(_one).toList();
       // Terbaru dulu: berdasarkan tanggal (fallback waktu mulai).
+      list.sort((a, b) => (b.tanggal ?? b.waktuMulai)
+          .compareTo(a.tanggal ?? a.waktuMulai));
+      return list;
+    } catch (e) {
+      throw _client.toApiException(e);
+    }
+  }
+
+  @override
+  Future<List<ShiftKasModel>> fetchRange(DateTime from, DateTime to) async {
+    try {
+      final res = await _client.dio.get<Map<String, dynamic>>(
+        '/shift-kas',
+        queryParameters: {
+          'from': from.toIso8601String().substring(0, 10),
+          'to': to.toIso8601String().substring(0, 10),
+        },
+      );
+      final rows = res.data?['data'] as List<dynamic>? ?? const [];
+      final list = rows.map(_one).toList();
       list.sort((a, b) => (b.tanggal ?? b.waktuMulai)
           .compareTo(a.tanggal ?? a.waktuMulai));
       return list;

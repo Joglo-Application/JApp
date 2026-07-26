@@ -5,10 +5,12 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../pos/data/datasources/shift_kas_remote_datasource.dart';
+import '../../../pos/data/models/shift_kas_model.dart';
+import '../../../pos/domain/entities/shift_kas_entry.dart';
 
-/// Owner-facing report of every cashier shift — date-range filter, search,
-/// Excel export, and a tappable list that opens [_ShiftDetailDialog] with
-/// the full cash breakdown for that shift.
+/// Ringkasan setiap shift kas kasir — dibaca dari `GET /shift-kas?from=&to=`.
+/// Filter rentang tanggal, cari kasir, dan tap baris untuk detail rincian kas.
 class OwnerPengaturanRingkasanShiftPage extends StatefulWidget {
   const OwnerPengaturanRingkasanShiftPage({super.key});
 
@@ -20,33 +22,50 @@ class OwnerPengaturanRingkasanShiftPage extends StatefulWidget {
 class _OwnerPengaturanRingkasanShiftPageState
     extends State<OwnerPengaturanRingkasanShiftPage> {
   final _searchController = TextEditingController();
-  DateTimeRange _range = DateTimeRange(
-    start: DateTime(2025, 8, 1),
-    end: DateTime(2025, 8, 31),
-  );
+  final _ds = ShiftKasRemoteDatasourceImpl();
+
+  late DateTimeRange _range;
   String _query = '';
+  List<ShiftKasModel> _shifts = const [];
+  bool _loading = true;
+  String? _error;
 
-  static final _rows = [
-    _ShiftRow(
-      tanggal: DateTime(2025, 8, 14),
-      kasir: 'Kasir01',
-      mulai: '12:01:23',
-      berakhir: '18:03:23',
-      kasMasuk: 1000000,
-      kasKeluar: -200000,
-      totalDiharapkan: 800000,
-      penjualanTunai: 0,
-      pengembalianTunai: 0,
-      pembatalanTunai: 0,
-      kasMasukKeluar: -200000,
-      kasSelisih: -200000,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _range = DateTimeRange(
+      start: now.subtract(const Duration(days: 30)),
+      end: now,
+    );
+    _load();
+  }
 
-  List<_ShiftRow> get _filteredRows {
-    if (_query.isEmpty) return _rows;
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await _ds.fetchRange(_range.start, _range.end);
+      if (!mounted) return;
+      setState(() {
+        _shifts = data;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Gagal memuat ringkasan shift.';
+        _loading = false;
+      });
+    }
+  }
+
+  List<ShiftKasModel> get _filtered {
+    if (_query.trim().isEmpty) return _shifts;
     final q = _query.toLowerCase();
-    return _rows.where((r) => r.kasir.toLowerCase().contains(q)).toList();
+    return _shifts.where((s) => s.namaKasir.toLowerCase().contains(q)).toList();
   }
 
   @override
@@ -58,50 +77,72 @@ class _OwnerPengaturanRingkasanShiftPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
             _buildHeader(context),
             _buildFilterBar(context),
             const Divider(
-              height: 1,
-              thickness: 1,
-              color: AppColors.outlineVariant,
-            ),
-            Expanded(child: _buildTable()),
+                height: 1, thickness: 1, color: AppColors.outlineVariant),
+            Expanded(child: _buildBody()),
           ],
         ),
       ),
     );
   }
 
-  // ── Header ──────────────────────────────────────────────────────────────
-
   Widget _buildHeader(BuildContext context) {
-    return Padding(
+    return Container(
+      color: AppColors.surface,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.x4,
         vertical: AppSpacing.x3,
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          Icon(Icons.summarize_rounded, size: 22, color: AppColors.primary),
+          const SizedBox(width: AppSpacing.x2),
           Text(
             'Ringkasan Shift',
             style: AppTypography.textTheme.titleMedium?.copyWith(
-              color: AppColors.onSurface,
+              color: AppColors.primary,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(width: AppSpacing.x3),
+          if (!_loading) ...[
+            const SizedBox(width: AppSpacing.x2),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                borderRadius: AppRadius.full,
+              ),
+              child: Text(
+                '${_filtered.length}',
+                style: AppTypography.textTheme.labelMedium?.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+          const Spacer(),
+          InkWell(
+            onTap: _loading ? null : _load,
+            borderRadius: AppRadius.full,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.refresh_rounded, size: 22),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x2),
           InkWell(
             onTap: () => context.pop(),
             borderRadius: AppRadius.full,
-            child: const Icon(
-              Icons.close_rounded,
-              color: AppColors.onSurface,
-              size: 24,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close_rounded, size: 24),
             ),
           ),
         ],
@@ -109,76 +150,122 @@ class _OwnerPengaturanRingkasanShiftPageState
     );
   }
 
-  // ── Filter bar ──────────────────────────────────────────────────────────
-
   Widget _buildFilterBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x4,
-        vertical: AppSpacing.x3,
+    return Container(
+      color: AppColors.surface,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.x4,
+        0,
+        AppSpacing.x4,
+        AppSpacing.x3,
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.search_rounded,
-            color: AppColors.onSurfaceVariant,
-            size: 22,
-          ),
-          const SizedBox(width: AppSpacing.x2),
           Expanded(
             child: Container(
-              height: 40,
+              height: 44,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x3),
               decoration: BoxDecoration(
                 color: AppColors.background,
-                border: Border.all(color: AppColors.outline),
-                borderRadius: AppRadius.sm,
+                borderRadius: AppRadius.md,
+                border: Border.all(color: AppColors.outlineVariant),
               ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (v) => setState(() => _query = v),
-                style: AppTypography.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.onSurface,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Cari',
-                  hintStyle: AppTypography.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.onSurfaceVariant,
+              child: Row(
+                children: [
+                  const Icon(Icons.search_rounded,
+                      size: 20, color: AppColors.onSurfaceVariant),
+                  const SizedBox(width: AppSpacing.x2),
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (v) => setState(() => _query = v),
+                      textAlignVertical: TextAlignVertical.center,
+                      style: AppTypography.textTheme.bodyMedium,
+                      decoration: InputDecoration(
+                        hintText: 'Cari kasir',
+                        hintStyle: AppTypography.textTheme.bodyMedium?.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                        isCollapsed: true,
+                        border: InputBorder.none,
+                      ),
+                    ),
                   ),
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
+                  if (_query.isNotEmpty)
+                    InkWell(
+                      onTap: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                      child: const Icon(Icons.close_rounded,
+                          size: 18, color: AppColors.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x3),
+          // Rentang tanggal (pill)
+          Material(
+            color: AppColors.background,
+            borderRadius: AppRadius.md,
+            child: InkWell(
+              onTap: () => _pickDateRange(context),
+              borderRadius: AppRadius.md,
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x3),
+                decoration: BoxDecoration(
+                  borderRadius: AppRadius.md,
+                  border: Border.all(color: AppColors.outlineVariant),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.date_range_rounded,
+                        size: 18, color: AppColors.onSurface),
+                    const SizedBox(width: AppSpacing.x2),
+                    Text(
+                      _formatRange(_range),
+                      style: AppTypography.textTheme.bodySmall?.copyWith(
+                        color: AppColors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
           const SizedBox(width: AppSpacing.x3),
-          const Icon(
-            Icons.sort_rounded,
-            color: AppColors.onSurfaceVariant,
-            size: 22,
-          ),
-          const SizedBox(width: AppSpacing.x3),
-          Text(
-            _formatRange(_range),
-            style: AppTypography.textTheme.bodyMedium?.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w600,
+          Material(
+            color: AppColors.tertiary,
+            borderRadius: AppRadius.md,
+            child: InkWell(
+              onTap: () => _exportExcel(context),
+              borderRadius: AppRadius.md,
+              child: Container(
+                height: 44,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.file_download_rounded,
+                        color: Colors.white, size: 18),
+                    const SizedBox(width: AppSpacing.x2),
+                    Text(
+                      'Export',
+                      style: AppTypography.textTheme.labelLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: AppSpacing.x2),
-          _SquareIconButton(
-            icon: Icons.calendar_month_rounded,
-            onTap: () => _pickDateRange(context),
-          ),
-          const SizedBox(width: AppSpacing.x2),
-          _ExportButton(onTap: () => _exportExcel(context)),
         ],
       ),
     );
@@ -193,235 +280,231 @@ class _OwnerPengaturanRingkasanShiftPageState
     );
     if (picked != null && mounted) {
       setState(() => _range = picked);
+      await _load();
     }
   }
 
   void _exportExcel(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Berkas berhasil diunduh',
-          style: TextStyle(color: AppColors.onTertiary),
-        ),
-        backgroundColor: AppColors.tertiary,
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+        content: Text('Fitur export belum tersedia'),
         behavior: SnackBarBehavior.floating,
-      ),
-    );
+      ));
   }
 
-  // ── Table ───────────────────────────────────────────────────────────────
-
-  Widget _buildTable() {
-    final rows = _filteredRows;
-
-    return Column(
-      children: [
-        const _TableHeader(),
-        Expanded(
-          child: rows.isEmpty
-              ? Center(
-                  child: Text(
-                    'Tidak ada data.',
-                    style: AppTypography.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              : ListView.separated(
-                  padding: EdgeInsets.zero,
-                  itemCount: rows.length,
-                  separatorBuilder: (_, _) => const Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: AppColors.outlineVariant,
-                  ),
-                  itemBuilder: (context, i) => _ShiftRowTile(
-                    row: rows[i],
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _ShiftDetailDialog(row: rows[i]),
-                    ),
-                  ),
-                ),
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return _EmptyState(icon: Icons.cloud_off_rounded, message: _error!);
+    }
+    final rows = _filtered;
+    if (rows.isEmpty) {
+      return _EmptyState(
+        icon: Icons.inbox_rounded,
+        message: _query.isNotEmpty
+            ? 'Tidak ada kasir "$_query".'
+            : 'Belum ada shift pada rentang ini.',
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      itemCount: rows.length,
+      itemBuilder: (_, i) => Padding(
+        padding: EdgeInsets.only(
+          bottom: i == rows.length - 1 ? 0 : AppSpacing.x3,
         ),
-      ],
+        child: _ShiftCard(
+          shift: rows[i],
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => _ShiftDetailDialog(shift: rows[i]),
+          ),
+        ),
+      ),
     );
   }
 }
 
-// ── Formatting helpers ───────────────────────────────────────────────────────
+// ── Formatting helpers ────────────────────────────────────────────────────────
 
 const _months = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
 ];
 
 String _formatDate(DateTime dt) =>
-    '${dt.day.toString().padLeft(2, '0')} ${_months[dt.month - 1]} ${dt.year}';
+    '${dt.day} ${_months[dt.month - 1]} ${dt.year}';
 
 String _formatRange(DateTimeRange r) =>
-    '${_formatDate(r.start)} - ${_formatDate(r.end)}';
+    '${r.start.day} ${_months[r.start.month - 1]} – '
+    '${r.end.day} ${_months[r.end.month - 1]}';
 
-String _formatTanggalShort(DateTime dt) =>
-    '${dt.day.toString().padLeft(2, '0')}-'
-    '${dt.month.toString().padLeft(2, '0')}-'
-    '${dt.year}';
+String _formatTime(DateTime dt) {
+  final l = dt.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(l.hour)}:${two(l.minute)}';
+}
 
-String _formatNum(num amount) {
-  final negative = amount < 0;
+String _rp(num amount) {
+  final neg = amount < 0;
   final s = amount.abs().round().toString();
   final buf = StringBuffer();
   for (var i = 0; i < s.length; i++) {
     if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
     buf.write(s[i]);
   }
-  return negative ? '-$buf' : buf.toString();
+  return '${neg ? '-' : ''}Rp $buf';
 }
 
-// ── Row model ────────────────────────────────────────────────────────────────
-
-class _ShiftRow {
-  const _ShiftRow({
-    required this.tanggal,
-    required this.kasir,
-    required this.mulai,
-    required this.berakhir,
-    required this.kasMasuk,
-    required this.kasKeluar,
-    required this.totalDiharapkan,
-    required this.penjualanTunai,
-    required this.pengembalianTunai,
-    required this.pembatalanTunai,
-    required this.kasMasukKeluar,
-    required this.kasSelisih,
-  });
-
-  final DateTime tanggal;
-  final String kasir;
-  final String mulai;
-  final String berakhir;
-  final num kasMasuk;
-  final num kasKeluar;
-  final num totalDiharapkan;
-  final num penjualanTunai;
-  final num pengembalianTunai;
-  final num pembatalanTunai;
-  final num kasMasukKeluar;
-  final num kasSelisih;
-}
-
-// ── Table header ─────────────────────────────────────────────────────────────
-
-class _TableHeader extends StatelessWidget {
-  const _TableHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.outline,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x4,
-          vertical: AppSpacing.x3,
-        ),
-        child: const Row(
-          children: [
-            Expanded(flex: 2, child: _HeaderCell('Tanggal')),
-            Expanded(flex: 2, child: _HeaderCell('Kasir')),
-            Expanded(child: _HeaderCell('Mulai')),
-            Expanded(child: _HeaderCell('Berakhir')),
-            Expanded(
-              flex: 2,
-              child: _HeaderCell('Kas Masuk', align: TextAlign.right),
-            ),
-            Expanded(
-              flex: 2,
-              child: _HeaderCell('Kas Keluar', align: TextAlign.right),
-            ),
-            Expanded(
-              flex: 2,
-              child: _HeaderCell('Total Diharapkan', align: TextAlign.right),
-            ),
-          ],
-        ),
-      ),
-    );
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    final p = parts.first;
+    return p.substring(0, p.length >= 2 ? 2 : 1).toUpperCase();
   }
+  return (parts.first[0] + parts.last[0]).toUpperCase();
 }
 
-class _HeaderCell extends StatelessWidget {
-  const _HeaderCell(this.label, {this.align = TextAlign.left});
+// ── Shift card ────────────────────────────────────────────────────────────────
 
-  final String label;
-  final TextAlign align;
+class _ShiftCard extends StatelessWidget {
+  const _ShiftCard({required this.shift, required this.onTap});
 
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      label,
-      textAlign: align,
-      style: AppTypography.textTheme.labelLarge?.copyWith(
-        color: AppColors.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-}
-
-// ── Table row ────────────────────────────────────────────────────────────────
-
-class _ShiftRowTile extends StatelessWidget {
-  const _ShiftRowTile({required this.row, required this.onTap});
-
-  final _ShiftRow row;
+  final ShiftKasModel shift;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final style = AppTypography.textTheme.bodyMedium?.copyWith(
-      color: AppColors.onSurface,
-    );
+    final tanggal = shift.tanggal ?? shift.waktuMulai;
+    final open = shift.isOpen;
+    final statusColor = open ? Colors.green.shade600 : Colors.grey.shade600;
 
     return Material(
       color: AppColors.surface,
+      borderRadius: AppRadius.md,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.x4,
-            vertical: AppSpacing.x3,
+        borderRadius: AppRadius.md,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.md,
+            border: Border.all(color: AppColors.outlineVariant),
           ),
-          child: Row(
+          padding: const EdgeInsets.all(AppSpacing.x3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                flex: 2,
-                child: Text(_formatDate(row.tanggal), style: style),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      _initials(shift.namaKasir.isEmpty
+                          ? 'Kasir'
+                          : shift.namaKasir),
+                      style: AppTypography.textTheme.titleSmall?.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                shift.namaKasir.isEmpty
+                                    ? 'Kasir'
+                                    : shift.namaKasir,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x2),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.12),
+                                borderRadius: AppRadius.full,
+                              ),
+                              child: Text(
+                                open ? 'Aktif' : 'Selesai',
+                                style: AppTypography.textTheme.labelSmall
+                                    ?.copyWith(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Icon(Icons.event_rounded,
+                                size: 13, color: AppColors.onSurfaceVariant),
+                            const SizedBox(width: 4),
+                            Text(
+                              _formatDate(tanggal),
+                              style: AppTypography.textTheme.bodySmall?.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x3),
+                            Icon(Icons.schedule_rounded,
+                                size: 13, color: AppColors.onSurfaceVariant),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${_formatTime(shift.waktuMulai)} – '
+                              '${shift.waktuSelesai != null ? _formatTime(shift.waktuSelesai!) : '...'}',
+                              style: AppTypography.textTheme.bodySmall?.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded,
+                      size: 18, color: AppColors.onSurfaceVariant),
+                ],
               ),
-              Expanded(flex: 2, child: Text(row.kasir, style: style)),
-              Expanded(child: Text(row.mulai, style: style)),
-              Expanded(child: Text(row.berakhir, style: style)),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  _formatNum(row.kasMasuk),
-                  textAlign: TextAlign.right,
-                  style: style,
+              const SizedBox(height: AppSpacing.x3),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.x3),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: AppRadius.sm,
                 ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  _formatNum(row.kasKeluar),
-                  textAlign: TextAlign.right,
-                  style: style,
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  _formatNum(row.totalDiharapkan),
-                  textAlign: TextAlign.right,
-                  style: style,
+                child: Row(
+                  children: [
+                    _miniStat('Kas Masuk', _rp(shift.totalMasuk),
+                        Colors.green.shade700),
+                    _divider(),
+                    _miniStat('Kas Keluar', _rp(-shift.totalKeluar),
+                        Colors.red.shade600),
+                    _divider(),
+                    _miniStat('Total Diharapkan', _rp(shift.totalKas),
+                        AppColors.primary),
+                  ],
                 ),
               ),
             ],
@@ -430,331 +513,327 @@ class _ShiftRowTile extends StatelessWidget {
       ),
     );
   }
+
+  Widget _divider() =>
+      Container(width: 1, height: 28, color: AppColors.outlineVariant);
+
+  Widget _miniStat(String label, String value, Color color) {
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.textTheme.labelSmall?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-// ── Filter bar buttons ───────────────────────────────────────────────────────
-
-class _SquareIconButton extends StatelessWidget {
-  const _SquareIconButton({required this.icon, required this.onTap});
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.icon, required this.message});
 
   final IconData icon;
-  final VoidCallback onTap;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.primary,
-      borderRadius: AppRadius.sm,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.sm,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Icon(icon, color: AppColors.onPrimary, size: 20),
-        ),
-      ),
-    );
-  }
-}
-
-class _ExportButton extends StatelessWidget {
-  const _ExportButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.primary,
-      borderRadius: AppRadius.sm,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.sm,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.x4,
-            vertical: AppSpacing.x2 + 2,
-          ),
-          child: Text(
-            'Export Excel',
-            style: AppTypography.textTheme.labelLarge?.copyWith(
-              color: AppColors.onPrimary,
-              fontWeight: FontWeight.w700,
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 52, color: Colors.grey.shade400),
+          const SizedBox(height: AppSpacing.x3),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppTypography.textTheme.bodyMedium?.copyWith(
+              color: AppColors.onSurfaceVariant,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-// ── Detail dialog ────────────────────────────────────────────────────────────
+// ── Detail dialog ─────────────────────────────────────────────────────────────
 
 class _ShiftDetailDialog extends StatelessWidget {
-  const _ShiftDetailDialog({required this.row});
+  const _ShiftDetailDialog({required this.shift});
 
-  final _ShiftRow row;
+  final ShiftKasModel shift;
 
   @override
   Widget build(BuildContext context) {
+    final net = shift.totalMasuk - shift.totalKeluar;
+    final selisih =
+        shift.kasAkhir == null ? null : shift.kasAkhir! - shift.totalKas;
+    final tanggal = shift.tanggal ?? shift.waktuMulai;
+
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.lg),
       clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: 420,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 640),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DialogHeader(onClose: () => Navigator.of(context).pop()),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.x5,
-                AppSpacing.x4,
-                AppSpacing.x5,
-                AppSpacing.x4,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _LabelValue(
-                      label: 'Kasir',
-                      value: row.kasir,
-                    ),
-                  ),
-                  Expanded(
-                    child: _LabelValue(
-                      label: 'Tanggal',
-                      value: _formatTanggalShort(row.tanggal),
-                      align: TextAlign.right,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _DialogBar(
-              label: 'Kas Masuk',
-              value: _formatNum(row.kasMasuk),
-              background: AppColors.background,
-              foreground: AppColors.onSurface,
-              bold: true,
-            ),
-            Padding(
+            // Header
+            Container(
+              color: AppColors.primary,
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.x5,
                 vertical: AppSpacing.x4,
               ),
-              child: Column(
+              child: Row(
                 children: [
-                  _DetailRow(
-                    label: 'Penjualan Tunai',
-                    value: _formatNum(row.penjualanTunai),
+                  const Icon(Icons.receipt_long_rounded,
+                      color: AppColors.onPrimary, size: 22),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Detail Shift',
+                          style: AppTypography.textTheme.titleMedium?.copyWith(
+                            color: AppColors.onPrimary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '${shift.namaKasir.isEmpty ? 'Kasir' : shift.namaKasir} · ${_formatDate(tanggal)}',
+                          style: AppTypography.textTheme.bodySmall?.copyWith(
+                            color: AppColors.onPrimary.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.x4),
-                  _DetailRow(
-                    label: 'Pengembalian Tunai',
-                    value: _formatNum(row.pengembalianTunai),
-                  ),
-                  const SizedBox(height: AppSpacing.x4),
-                  _DetailRow(
-                    label: 'Pembatalan Tunai',
-                    value: _formatNum(row.pembatalanTunai),
-                  ),
-                  const SizedBox(height: AppSpacing.x4),
-                  _DetailRow(
-                    label: 'Kas Masuk-Keluar',
-                    value: _formatNum(row.kasMasukKeluar),
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: const Icon(Icons.close_rounded,
+                        color: AppColors.onPrimary, size: 22),
                   ),
                 ],
               ),
             ),
-            _DialogBar(
-              label: 'Total Diharapkan',
-              value: _formatNum(row.totalDiharapkan),
-              background: AppColors.tertiary,
-              foreground: AppColors.onTertiary,
-              bold: true,
-            ),
-            _DialogBar(
-              label: 'Kas Selisih',
-              value: _formatNum(row.kasSelisih),
-              background: AppColors.error,
-              foreground: AppColors.onError,
-              bold: true,
+            Flexible(
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.x5),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _time('Mulai', _formatTime(shift.waktuMulai)),
+                      ),
+                      Expanded(
+                        child: _time(
+                          'Berakhir',
+                          shift.waktuSelesai != null
+                              ? _formatTime(shift.waktuSelesai!)
+                              : '—',
+                        ),
+                      ),
+                      Expanded(
+                        child: _time(
+                          'Status',
+                          shift.isOpen ? 'Aktif' : 'Selesai',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
+                  _row('Kas Awal', _rp(shift.kasAwal)),
+                  _row('Kas Masuk', '+ ${_rp(shift.totalMasuk)}',
+                      color: Colors.green.shade700),
+                  _row('Kas Keluar', '− ${_rp(shift.totalKeluar)}',
+                      color: Colors.red.shade600),
+                  _row('Kas Masuk − Keluar', _rp(net)),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.x2),
+                    child: Divider(height: 1),
+                  ),
+                  _bar('Total Diharapkan', _rp(shift.totalKas),
+                      AppColors.tertiary, AppColors.onTertiary),
+                  if (shift.kasAkhir != null) ...[
+                    const SizedBox(height: AppSpacing.x2),
+                    _row('Kas Akhir (dihitung)', _rp(shift.kasAkhir!)),
+                    const SizedBox(height: AppSpacing.x2),
+                    _bar(
+                      'Kas Selisih',
+                      _rp(selisih!),
+                      selisih == 0 ? AppColors.tertiary : AppColors.error,
+                      selisih == 0 ? AppColors.onTertiary : AppColors.onError,
+                    ),
+                  ],
+                  if (shift.entries.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.x4),
+                    Text(
+                      'Rincian Kas (${shift.entries.length})',
+                      style: AppTypography.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    for (final e in shift.entries) _EntryRow(entry: e),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
-}
 
-class _DialogHeader extends StatelessWidget {
-  const _DialogHeader({required this.onClose});
-
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.primary,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x5,
-          vertical: AppSpacing.x4,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Detail Shift',
-                style: AppTypography.textTheme.titleMedium?.copyWith(
-                  color: AppColors.onPrimary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            GestureDetector(
-              onTap: onClose,
-              child: const Icon(
-                Icons.close_rounded,
-                color: AppColors.onPrimary,
-                size: 22,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LabelValue extends StatelessWidget {
-  const _LabelValue({
-    required this.label,
-    required this.value,
-    this.align = TextAlign.left,
-  });
-
-  final String label;
-  final String value;
-  final TextAlign align;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: align == TextAlign.right
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          textAlign: align,
-          style: AppTypography.textTheme.bodySmall?.copyWith(
-            color: AppColors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.x1),
-        Text(
-          value,
-          textAlign: align,
-          style: AppTypography.textTheme.bodyMedium?.copyWith(
-            color: AppColors.onSurface,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
+  Widget _time(String label, String value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
             label,
-            style: AppTypography.textTheme.bodyMedium?.copyWith(
-              color: AppColors.onSurface,
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            'IDR',
-            style: AppTypography.textTheme.bodySmall?.copyWith(
+            style: AppTypography.textTheme.labelSmall?.copyWith(
               color: AppColors.onSurfaceVariant,
             ),
           ),
-        ),
-        SizedBox(
-          width: 80,
-          child: Text(
+          const SizedBox(height: 2),
+          Text(
             value,
-            textAlign: TextAlign.right,
             style: AppTypography.textTheme.bodyMedium?.copyWith(
-              color: AppColors.onSurface,
+              fontWeight: FontWeight.bold,
             ),
           ),
-        ),
-      ],
-    );
-  }
-}
+        ],
+      );
 
-class _DialogBar extends StatelessWidget {
-  const _DialogBar({
-    required this.label,
-    required this.value,
-    required this.background,
-    required this.foreground,
-    this.bold = false,
-  });
-
-  final String label;
-  final String value;
-  final Color background;
-  final Color foreground;
-  final bool bold;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x5,
-          vertical: AppSpacing.x3,
-        ),
+  Widget _row(String label, String value, {Color? color}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(
-              child: Text(
-                label,
-                style: AppTypography.textTheme.bodyMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-                ),
+            Text(
+              label,
+              style: AppTypography.textTheme.bodyMedium?.copyWith(
+                color: AppColors.onSurfaceVariant,
               ),
             ),
             Text(
               value,
               style: AppTypography.textTheme.bodyMedium?.copyWith(
-                color: foreground,
-                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+                color: color ?? AppColors.onSurface,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
+      );
+
+  Widget _bar(String label, String value, Color bg, Color fg) => Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x3,
+          vertical: AppSpacing.x3,
+        ),
+        decoration: BoxDecoration(color: bg, borderRadius: AppRadius.sm),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: AppTypography.textTheme.bodyMedium?.copyWith(
+                color: fg,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              value,
+              style: AppTypography.textTheme.bodyMedium?.copyWith(
+                color: fg,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _EntryRow extends StatelessWidget {
+  const _EntryRow({required this.entry});
+
+  final ShiftKasEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final masuk = entry.jenis == ShiftKasJenis.setoran;
+    final color = masuk ? Colors.green.shade700 : Colors.red.shade600;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              masuk ? Icons.south_west_rounded : Icons.north_east_rounded,
+              size: 15,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.namaTransaksi,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  _formatTime(entry.waktu),
+                  style: AppTypography.textTheme.bodySmall?.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '${masuk ? '+' : '−'} ${_rp(entry.jumlah)}',
+            style: AppTypography.textTheme.bodyMedium?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
