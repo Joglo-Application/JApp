@@ -94,28 +94,32 @@ class OrderSummaryTotals extends StatelessWidget {
         value: CurrencyFormatter.format(order.subtotal),
         onTap: null,
       ),
-      (
-        label: layananLabel,
-        value: CurrencyFormatter.format(order.serviceAmount),
-        onTap: () => _editTarif(
-          context,
-          title: 'Tipe Biaya Layanan',
-          initialType: order.layananType,
-          save: order.saveLayananSetting,
-          labelSukses: 'Biaya layanan diperbarui',
+      // Baris Biaya Layanan & Pajak hanya tampil bila diaktifkan owner di
+      // pengaturan. Saat nonaktif, amount-nya 0 dan barisnya disembunyikan.
+      if (order.layananAktif)
+        (
+          label: layananLabel,
+          value: CurrencyFormatter.format(order.serviceAmount),
+          onTap: () => _editTarif(
+            context,
+            title: 'Tipe Biaya Layanan',
+            initialType: order.layananType,
+            save: order.saveLayananSetting,
+            labelSukses: 'Biaya layanan diperbarui',
+          ),
         ),
-      ),
-      (
-        label: pajakLabel,
-        value: CurrencyFormatter.format(order.pajakAmount),
-        onTap: () => _editTarif(
-          context,
-          title: 'Tipe Pajak',
-          initialType: order.pajakType,
-          save: order.savePajakSetting,
-          labelSukses: 'Pajak diperbarui',
+      if (order.pajakAktif)
+        (
+          label: pajakLabel,
+          value: CurrencyFormatter.format(order.pajakAmount),
+          onTap: () => _editTarif(
+            context,
+            title: 'Tipe Pajak',
+            initialType: order.pajakType,
+            save: order.savePajakSetting,
+            labelSukses: 'Pajak diperbarui',
+          ),
         ),
-      ),
       if (order.redeemedPointCost != null)
         (
           label: 'Ditebus : -${order.redeemedPointCost}',

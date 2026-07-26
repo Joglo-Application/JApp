@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../data/datasources/pengaturan_remote_datasource.dart';
 import '../widgets/pengaturan/pengaturan_form_widgets.dart';
 
@@ -109,93 +111,302 @@ class _OwnerPengaturanPajakPageState extends State<OwnerPengaturanPajakPage> {
             ),
             const Divider(height: 1, thickness: 1, color: AppColors.outlineVariant),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.x4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // ── Pajak Toko ───────────────────────────────────────────
-                    const PengaturanSectionHeader(label: 'Pajak Toko'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloToggleRow(
-                      label: 'Aktifkan Pajak Toko',
-                      value: _pajakTokoAktif,
-                      onChanged: (v) => setState(() => _pajakTokoAktif = v),
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    const PengaturanSubLabel(label: 'Nama Pajak'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloTextField(controller: _namaPajakController),
-                    const SizedBox(height: AppSpacing.x3),
-                    const PengaturanSubLabel(label: 'Persentase Pajak'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloTextField(
-                      controller: _persentasePajakController,
-                      keyboardType: TextInputType.number,
-                    ),
+              child: ColoredBox(
+                color: AppColors.background,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.x4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _FormulaBanner(),
+                      const SizedBox(height: AppSpacing.x4),
 
-                    const SizedBox(height: AppSpacing.x5),
+                      _TaxCard(
+                        icon: Icons.storefront_rounded,
+                        title: 'Pajak Toko',
+                        aktif: _pajakTokoAktif,
+                        onChanged: (v) => setState(() => _pajakTokoAktif = v),
+                        fields: [
+                          _LabeledField(
+                            label: 'Nama Pajak',
+                            controller: _namaPajakController,
+                          ),
+                          const SizedBox(height: AppSpacing.x3),
+                          _LabeledField(
+                            label: 'Persentase Pajak',
+                            controller: _persentasePajakController,
+                            isPercent: true,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
 
-                    // ── Biaya Layanan ────────────────────────────────────────
-                    const PengaturanSectionHeader(label: 'Biaya Layanan'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloToggleRow(
-                      label: 'Aktifkan Biaya Layanan',
-                      value: _biayaLayananAktif,
-                      onChanged: (v) => setState(() => _biayaLayananAktif = v),
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    const PengaturanSubLabel(label: 'Persentase Pajak'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloTextField(
-                      controller: _persentaseBiayaLayananController,
-                      keyboardType: TextInputType.number,
-                    ),
+                      _TaxCard(
+                        icon: Icons.room_service_rounded,
+                        title: 'Biaya Layanan',
+                        aktif: _biayaLayananAktif,
+                        onChanged: (v) =>
+                            setState(() => _biayaLayananAktif = v),
+                        fields: [
+                          _LabeledField(
+                            label: 'Persentase Biaya Layanan',
+                            controller: _persentaseBiayaLayananController,
+                            isPercent: true,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
 
-                    const SizedBox(height: AppSpacing.x5),
+                      _TaxCard(
+                        icon: Icons.receipt_long_rounded,
+                        title: 'PPN',
+                        aktif: _ppnAktif,
+                        notApplied: true,
+                        onChanged: (v) => setState(() => _ppnAktif = v),
+                        fields: [
+                          _LabeledField(
+                            label: 'Persentase PPN',
+                            controller: _persentasePpnController,
+                            isPercent: true,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.x3),
 
-                    // ── PPN ──────────────────────────────────────────────────
-                    const PengaturanSectionHeader(label: 'PPN'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloToggleRow(
-                      label: 'Aktifkan PPN',
-                      value: _ppnAktif,
-                      onChanged: (v) => setState(() => _ppnAktif = v),
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    const PengaturanSubLabel(label: 'Persentase Pajak'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloTextField(
-                      controller: _persentasePpnController,
-                      keyboardType: TextInputType.number,
-                    ),
+                      _TaxCard(
+                        icon: Icons.percent_rounded,
+                        title: 'TAX',
+                        aktif: _taxAktif,
+                        notApplied: true,
+                        onChanged: (v) => setState(() => _taxAktif = v),
+                        fields: [
+                          _LabeledField(
+                            label: 'Persentase TAX',
+                            controller: _persentaseTaxController,
+                            isPercent: true,
+                          ),
+                        ],
+                      ),
 
-                    const SizedBox(height: AppSpacing.x5),
-
-                    // ── TAX ──────────────────────────────────────────────────
-                    const PengaturanSectionHeader(label: 'TAX'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloToggleRow(
-                      label: 'Aktifkan TAX',
-                      value: _taxAktif,
-                      onChanged: (v) => setState(() => _taxAktif = v),
-                    ),
-                    const SizedBox(height: AppSpacing.x3),
-                    const PengaturanSubLabel(label: 'Persentase Pajak'),
-                    const SizedBox(height: AppSpacing.x2),
-                    PengaturanSoloTextField(
-                      controller: _persentaseTaxController,
-                      keyboardType: TextInputType.number,
-                    ),
-
-                    const SizedBox(height: AppSpacing.x8),
-                  ],
+                      const SizedBox(height: AppSpacing.x8),
+                    ],
+                  ),
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+// ── Banner rumus ──────────────────────────────────────────────────────────────
+
+class _FormulaBanner extends StatelessWidget {
+  const _FormulaBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.x3),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: AppRadius.md,
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 18, color: AppColors.primary),
+          const SizedBox(width: AppSpacing.x2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total di POS dihitung dari:',
+                  style: AppTypography.textTheme.bodySmall?.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Subtotal + Biaya Layanan + Pajak Toko − Diskon',
+                  style: AppTypography.textTheme.bodyMedium?.copyWith(
+                    color: AppColors.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Kartu seksi pajak/biaya ───────────────────────────────────────────────────
+
+class _TaxCard extends StatelessWidget {
+  const _TaxCard({
+    required this.icon,
+    required this.title,
+    required this.aktif,
+    required this.onChanged,
+    required this.fields,
+    this.notApplied = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final bool aktif;
+  final ValueChanged<bool> onChanged;
+  final List<Widget> fields;
+
+  /// True untuk PPN/TAX yang belum dipakai perhitungan POS.
+  final bool notApplied;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.md,
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x4,
+              AppSpacing.x3,
+              AppSpacing.x3,
+              AppSpacing.x3,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: AppRadius.sm,
+                  ),
+                  child: Icon(icon, size: 20, color: AppColors.primary),
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: AppTypography.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (notApplied) ...[
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Icon(Icons.info_outline_rounded,
+                                size: 12, color: AppColors.warning),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Belum diterapkan di POS',
+                              style: AppTypography.textTheme.labelSmall
+                                  ?.copyWith(
+                                color: AppColors.warning,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: aktif,
+                  onChanged: onChanged,
+                  activeThumbColor: AppColors.primary,
+                  activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.x4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: fields,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Field berlabel ────────────────────────────────────────────────────────────
+
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({
+    required this.label,
+    required this.controller,
+    this.isPercent = false,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final bool isPercent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.textTheme.bodySmall?.copyWith(
+            color: AppColors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        TextField(
+          controller: controller,
+          keyboardType:
+              isPercent ? TextInputType.number : TextInputType.text,
+          style: AppTypography.textTheme.bodyMedium,
+          decoration: InputDecoration(
+            isDense: true,
+            suffixText: isPercent ? '%' : null,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.x3,
+              vertical: AppSpacing.x3,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: AppRadius.sm,
+              borderSide: const BorderSide(color: AppColors.outline),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: AppRadius.sm,
+              borderSide: const BorderSide(color: AppColors.outline),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: AppRadius.sm,
+              borderSide: const BorderSide(color: AppColors.primary, width: 2),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

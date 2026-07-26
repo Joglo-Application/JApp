@@ -230,6 +230,11 @@ class OrderProvider extends ChangeNotifier {
   DiscountType get layananType => _layananType;
   double get layananValue => _layananValue;
 
+  /// Apakah Pajak / Biaya Layanan diaktifkan owner (grup pengaturan `pajak`).
+  /// Baris terkait disembunyikan di ringkasan POS bila nonaktif.
+  bool get pajakAktif => _pajakAktif;
+  bool get layananAktif => _layananAktif;
+
   /// Nominal biaya layanan: persen dari subtotal, atau nominal Rupiah tetap.
   double get serviceAmount => !_layananAktif
       ? 0
