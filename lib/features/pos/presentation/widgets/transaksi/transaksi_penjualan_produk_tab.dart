@@ -218,7 +218,7 @@ class _ProdukHeader extends StatelessWidget {
                   foregroundColor: AppColors.onSurface,
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.x4,
-                    vertical: AppSpacing.x2,
+                    vertical: AppSpacing.x3,
                   ),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,

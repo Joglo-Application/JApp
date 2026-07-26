@@ -13,9 +13,15 @@ import '../../../../auth/presentation/providers/auth_provider.dart';
 enum PosDrawerPage { pos, transaksi, inventori, shiftKas, absensi }
 
 class PosDrawer extends StatelessWidget {
-  const PosDrawer({super.key, this.activePage = PosDrawerPage.pos});
+  const PosDrawer({
+    super.key,
+    this.activePage = PosDrawerPage.pos,
+    this.pengaturanActive = false,
+  });
 
   final PosDrawerPage activePage;
+
+  final bool pengaturanActive;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +67,7 @@ class PosDrawer extends StatelessWidget {
                 ),
                 AppDrawerSharedFooter(
                   absensiActive: activePage == PosDrawerPage.absensi,
+                  pengaturanActive: pengaturanActive,
                 ),
               ],
             ),

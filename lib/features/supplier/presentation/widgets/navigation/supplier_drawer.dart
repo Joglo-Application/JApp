@@ -21,9 +21,12 @@ class SupplierDrawer extends StatelessWidget {
   const SupplierDrawer({
     super.key,
     this.activePage = SupplierDrawerPage.gudangSupplier,
+    this.pengaturanActive = false,
   });
 
   final SupplierDrawerPage activePage;
+
+  final bool pengaturanActive;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +70,10 @@ class SupplierDrawer extends StatelessWidget {
                   active: activePage == SupplierDrawerPage.kategoriStokGudang,
                   onTap: () => _navigateTo(context, SupplierDrawerPage.kategoriStokGudang),
                 ),
-                AppDrawerSharedFooter(absensiActive: false),
+                AppDrawerSharedFooter(
+                  absensiActive: false,
+                  pengaturanActive: pengaturanActive,
+                ),
               ],
             ),
           ),

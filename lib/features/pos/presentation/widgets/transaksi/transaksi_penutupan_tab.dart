@@ -294,6 +294,7 @@ class _LineChart extends StatelessWidget {
       spots: spots,
       isCurved: true,
       curveSmoothness: 0.35,
+      preventCurveOverShooting: true,
       color: AppColors.primary,
       barWidth: 2.5,
       isStrokeCapRound: true,
@@ -330,7 +331,11 @@ class _LineChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 22,
+              interval: 1,
               getTitlesWidget: (value, _) {
+                if (value != value.roundToDouble()) {
+                  return const SizedBox();
+                }
                 final idx = value.toInt();
                 if (idx < 0 || idx >= xLabels.length) {
                   return const SizedBox();
@@ -358,6 +363,8 @@ class _LineChart extends StatelessWidget {
             getTooltipColor: (_) => Colors.transparent,
             tooltipBorder: BorderSide.none,
             tooltipPadding: const EdgeInsets.only(bottom: 2),
+            fitInsideVertically: true,
+            fitInsideHorizontally: true,
             getTooltipItems: (touchedSpots) => touchedSpots
                 .map(
                   (s) => LineTooltipItem(

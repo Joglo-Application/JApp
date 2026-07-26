@@ -21,10 +21,16 @@ enum SpvDrawerPage {
 }
 
 class SpvDrawer extends StatelessWidget {
-  const SpvDrawer({super.key, this.activePage});
+  const SpvDrawer({
+    super.key,
+    this.activePage,
+    this.pengaturanActive = false,
+  });
 
   /// Null when the current page has no drawer item (e.g. landing on POS).
   final SpvDrawerPage? activePage;
+
+  final bool pengaturanActive;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +82,7 @@ class SpvDrawer extends StatelessWidget {
                 ),
                 AppDrawerSharedFooter(
                   absensiActive: activePage == SpvDrawerPage.absensi,
+                  pengaturanActive: pengaturanActive,
                   leadingItems: [
                     AppDrawerItem(
                       icon: Icons.account_circle_rounded,

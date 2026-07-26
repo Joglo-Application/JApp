@@ -19,9 +19,15 @@ enum KitchenDrawerPage {
 }
 
 class KitchenDrawer extends StatelessWidget {
-  const KitchenDrawer({super.key, this.activePage = KitchenDrawerPage.dapur});
+  const KitchenDrawer({
+    super.key,
+    this.activePage = KitchenDrawerPage.dapur,
+    this.pengaturanActive = false,
+  });
 
   final KitchenDrawerPage activePage;
+
+  final bool pengaturanActive;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +83,7 @@ class KitchenDrawer extends StatelessWidget {
                 ),
                 AppDrawerSharedFooter(
                   absensiActive: false,
+                  pengaturanActive: pengaturanActive,
                 ),
               ],
             ),

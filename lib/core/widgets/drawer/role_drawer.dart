@@ -10,16 +10,22 @@ import '../../../features/supplier/presentation/widgets/navigation/supplier_draw
 /// Drawer matching the logged-in user's role, for pages reachable from every
 /// role's drawer footer (Absensi, Pengaturan) — so opening them never swaps
 /// the menu to another role's drawer.
-Widget roleDrawer(BuildContext context, {bool absensiActive = false}) {
+Widget roleDrawer(
+  BuildContext context, {
+  bool absensiActive = false,
+  bool pengaturanActive = false,
+}) {
   final role = context.select<AuthProvider, String?>((a) => a.user?.role);
   return switch (role) {
     'supervisor' => SpvDrawer(
         activePage: absensiActive ? SpvDrawerPage.absensi : null,
+        pengaturanActive: pengaturanActive,
       ),
-    'dapur' => const KitchenDrawer(),
-    'gudang' => const SupplierDrawer(),
-    _ => absensiActive
-        ? const PosDrawer(activePage: PosDrawerPage.absensi)
-        : const PosDrawer(),
+    'dapur' => KitchenDrawer(pengaturanActive: pengaturanActive),
+    'gudang' => SupplierDrawer(pengaturanActive: pengaturanActive),
+    _ => PosDrawer(
+        activePage: absensiActive ? PosDrawerPage.absensi : PosDrawerPage.pos,
+        pengaturanActive: pengaturanActive,
+      ),
   };
 }

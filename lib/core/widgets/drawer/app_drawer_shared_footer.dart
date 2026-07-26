@@ -13,10 +13,13 @@ class AppDrawerSharedFooter extends StatelessWidget {
   const AppDrawerSharedFooter({
     super.key,
     this.absensiActive = false,
+    this.pengaturanActive = false,
     this.leadingItems = const [],
   });
 
   final bool absensiActive;
+
+  final bool pengaturanActive;
 
   /// Role-specific items rendered between the divider and Absensi
   /// (e.g. SPV's "Absensi Karyawan").
@@ -38,6 +41,7 @@ class AppDrawerSharedFooter extends StatelessWidget {
         AppDrawerItem(
           icon: Icons.settings_rounded,
           label: 'Pengaturan',
+          active: pengaturanActive,
           onTap: () => _navigatePengaturan(context),
         ),
         AppDrawerItem(
