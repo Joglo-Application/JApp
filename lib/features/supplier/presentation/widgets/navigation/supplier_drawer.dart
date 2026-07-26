@@ -20,11 +20,12 @@ enum SupplierDrawerPage {
 class SupplierDrawer extends StatelessWidget {
   const SupplierDrawer({
     super.key,
-    this.activePage = SupplierDrawerPage.gudangSupplier,
+    this.activePage,
     this.pengaturanActive = false,
   });
 
-  final SupplierDrawerPage activePage;
+  /// Null when the current page has no drawer item (e.g. Absensi/Pengaturan).
+  final SupplierDrawerPage? activePage;
 
   final bool pengaturanActive;
 

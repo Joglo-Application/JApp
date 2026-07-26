@@ -127,6 +127,7 @@ class _SpvAbsensiKaryawanPageState extends State<SpvAbsensiKaryawanPage> {
       backgroundColor: AppColors.background,
       drawer: const SpvDrawer(activePage: SpvDrawerPage.absensiKaryawan),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
             _AppBar(count: _loading ? null : records.length),
@@ -325,63 +326,66 @@ class _AppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.secondary,
-        border: Border(bottom: BorderSide(color: AppColors.secondaryContainer)),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade700,
+        border: const Border(bottom: BorderSide(color: AppColors.secondaryContainer)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x4,
-          vertical: AppSpacing.x3,
-        ),
-        child: Row(
-          children: [
-            Material(
-              color: AppColors.primary,
-              borderRadius: AppRadius.md,
-              child: InkWell(
-                onTap: () => Scaffold.of(context).openDrawer(),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x4,
+            vertical: AppSpacing.x3,
+          ),
+          child: Row(
+            children: [
+              Material(
+                color: AppColors.primary,
                 borderRadius: AppRadius.md,
-                child: const SizedBox(
-                  width: 45,
-                  height: 45,
-                  child: Icon(
-                    Icons.menu_rounded,
-                    color: AppColors.onPrimary,
-                    size: 28,
+                child: InkWell(
+                  onTap: () => Scaffold.of(context).openDrawer(),
+                  borderRadius: AppRadius.md,
+                  child: const SizedBox(
+                    width: 45,
+                    height: 45,
+                    child: Icon(
+                      Icons.menu_rounded,
+                      color: AppColors.onPrimary,
+                      size: 28,
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.x3),
-            Text(
-              'Absensi Karyawan',
-              style: AppTypography.textTheme.headlineSmall?.copyWith(
-                color: AppColors.onSecondary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (count != null) ...[
               const SizedBox(width: AppSpacing.x3),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: AppRadius.full,
-                ),
-                child: Text(
-                  '$count karyawan',
-                  style: AppTypography.textTheme.labelMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Text(
+                'Absensi Karyawan',
+                style: AppTypography.textTheme.headlineSmall?.copyWith(
+                  color: AppColors.onSecondary,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
+              if (count != null) ...[
+                const SizedBox(width: AppSpacing.x3),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: AppRadius.full,
+                  ),
+                  child: Text(
+                    '$count karyawan',
+                    style: AppTypography.textTheme.labelMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

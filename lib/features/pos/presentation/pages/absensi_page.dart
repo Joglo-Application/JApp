@@ -54,6 +54,7 @@ class _AbsensiViewState extends State<_AbsensiView> {
     return Scaffold(
       drawer: roleDrawer(context, absensiActive: true),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
             _AbsensiAppBar(),
@@ -90,25 +91,28 @@ class _AbsensiAppBar extends StatelessWidget {
           bottom: BorderSide(color: AppColors.secondaryContainer),
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.x4,
-          vertical: AppSpacing.x3,
-        ),
-        child: Row(
-          children: [
-            _HamburgerButton(),
-            const SizedBox(width: AppSpacing.x3),
-            Text(
-              'Absensi',
-              style: AppTypography.textTheme.headlineSmall?.copyWith(
-                color: AppColors.onSecondary,
-                fontWeight: FontWeight.bold,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x4,
+            vertical: AppSpacing.x3,
+          ),
+          child: Row(
+            children: [
+              _HamburgerButton(),
+              const SizedBox(width: AppSpacing.x3),
+              Text(
+                'Absensi',
+                style: AppTypography.textTheme.headlineSmall?.copyWith(
+                  color: AppColors.onSecondary,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            const Spacer(),
-            _RiwayatButton(),
-          ],
+              const Spacer(),
+              _RiwayatButton(),
+            ],
+          ),
         ),
       ),
     );

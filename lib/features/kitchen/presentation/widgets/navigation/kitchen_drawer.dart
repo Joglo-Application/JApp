@@ -21,11 +21,12 @@ enum KitchenDrawerPage {
 class KitchenDrawer extends StatelessWidget {
   const KitchenDrawer({
     super.key,
-    this.activePage = KitchenDrawerPage.dapur,
+    this.activePage,
     this.pengaturanActive = false,
   });
 
-  final KitchenDrawerPage activePage;
+  /// Null when the current page has no drawer item (e.g. Absensi/Pengaturan).
+  final KitchenDrawerPage? activePage;
 
   final bool pengaturanActive;
 

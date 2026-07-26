@@ -15,11 +15,12 @@ enum PosDrawerPage { pos, transaksi, inventori, shiftKas, absensi }
 class PosDrawer extends StatelessWidget {
   const PosDrawer({
     super.key,
-    this.activePage = PosDrawerPage.pos,
+    this.activePage,
     this.pengaturanActive = false,
   });
 
-  final PosDrawerPage activePage;
+  /// Null when the current page has no drawer item (e.g. Absensi/Pengaturan).
+  final PosDrawerPage? activePage;
 
   final bool pengaturanActive;
 

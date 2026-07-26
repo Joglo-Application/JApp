@@ -68,7 +68,9 @@ class _PosPageState extends State<PosPage> {
     );
 
     return Scaffold(
-      drawer: isSupervisor ? const SpvDrawer() : const PosDrawer(),
+      drawer: isSupervisor
+          ? const SpvDrawer()
+          : const PosDrawer(activePage: PosDrawerPage.pos),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {

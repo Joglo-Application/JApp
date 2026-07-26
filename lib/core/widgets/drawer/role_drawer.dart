@@ -24,7 +24,7 @@ Widget roleDrawer(
     'dapur' => KitchenDrawer(pengaturanActive: pengaturanActive),
     'gudang' => SupplierDrawer(pengaturanActive: pengaturanActive),
     _ => PosDrawer(
-        activePage: absensiActive ? PosDrawerPage.absensi : PosDrawerPage.pos,
+        activePage: absensiActive ? PosDrawerPage.absensi : null,
         pengaturanActive: pengaturanActive,
       ),
   };
