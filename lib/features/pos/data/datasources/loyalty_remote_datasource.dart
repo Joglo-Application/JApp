@@ -12,6 +12,7 @@ class LoyaltyRewardModel {
     this.menuId,
     this.namaMenu,
     this.hargaMenu,
+    this.isActive = true,
   });
 
   final int rewardId;
@@ -29,6 +30,7 @@ class LoyaltyRewardModel {
   final int? menuId;
   final String? namaMenu;
   final double? hargaMenu;
+  final bool isActive;
 
   bool get isProdukGratis => tipe == 'produk_gratis';
 
@@ -43,6 +45,7 @@ class LoyaltyRewardModel {
         menuId: (json['menuId'] as num?)?.toInt(),
         namaMenu: json['namaMenu'] as String?,
         hargaMenu: (json['hargaMenu'] as num?)?.toDouble(),
+        isActive: json['isActive'] as bool? ?? true,
       );
 }
 
@@ -71,6 +74,27 @@ class LoyaltyRemoteDatasource {
           'diskonTipe': ?diskonTipe,
           'diskonNilai': ?diskonNilai,
           'menuId': ?menuId,
+        },
+      );
+    } catch (e) {
+      throw _client.toApiException(e);
+    }
+  }
+
+  /// PATCH /loyalty/rewards/:id — perbarui reward (owner/admin).
+  Future<void> updateReward(
+    int rewardId, {
+    String? nama,
+    int? poin,
+    bool? isActive,
+  }) async {
+    try {
+      await _client.dio.patch<Map<String, dynamic>>(
+        '/loyalty/rewards/$rewardId',
+        data: {
+          'nama': ?nama,
+          'poin': ?poin,
+          'isActive': ?isActive,
         },
       );
     } catch (e) {
