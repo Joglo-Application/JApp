@@ -16,16 +16,35 @@ class MejaRemoteDatasourceImpl implements MejaRemoteDatasource {
 
   @override
   Future<List<MejaModel>> fetchMeja() async {
-    // GET /meja — daftar meja (read; semua role login).
+    // GET /area + GET /meja — meja dikelompokkan mengikuti area (Layout Toko).
+    // Area di-fetch untuk memetakan areaId → nama/urutan, karena /meja hanya
+    // mengembalikan areaId (bukan nama areanya).
     try {
+      final areaRes = await _client.dio.get<Map<String, dynamic>>('/area');
+      final areaRows = areaRes.data?['data'] as List<dynamic>? ?? const [];
+      final areaNama = <int, String>{};
+      final areaUrutan = <int, int>{};
+      for (final a in areaRows.cast<Map<String, dynamic>>()) {
+        final id = (a['areaId'] as num?)?.toInt();
+        if (id == null) continue;
+        areaNama[id] = (a['nama'] ?? '').toString();
+        areaUrutan[id] = (a['urutan'] as num?)?.toInt() ?? 0;
+      }
+
       final res = await _client.dio.get<Map<String, dynamic>>(
         '/meja',
         queryParameters: {'limit': 100},
       );
       final rows = res.data?['data'] as List<dynamic>? ?? const [];
-      return rows
-          .map((e) => MejaModel.fromJson(e as Map<String, dynamic>))
-          .toList();
+      return rows.map((e) {
+        final j = e as Map<String, dynamic>;
+        final areaId = (j['areaId'] as num?)?.toInt();
+        return MejaModel.fromJson(
+          j,
+          areaNama: areaId != null ? areaNama[areaId] : null,
+          areaUrutan: areaId != null ? areaUrutan[areaId] : null,
+        );
+      }).toList();
     } catch (e) {
       throw _client.toApiException(e);
     }
