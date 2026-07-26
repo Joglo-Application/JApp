@@ -6,12 +6,14 @@ class PegawaiUser {
     required this.namaUser,
     required this.username,
     required this.role,
+    this.email,
   });
 
   final int userId;
   final String namaUser;
   final String username;
   final String role;
+  final String? email;
 }
 
 abstract interface class PegawaiRemoteDatasource {
@@ -21,6 +23,7 @@ abstract interface class PegawaiRemoteDatasource {
     required String username,
     required String password,
     required String role,
+    String? email,
   });
   Future<void> update(
     int userId, {
@@ -28,6 +31,7 @@ abstract interface class PegawaiRemoteDatasource {
     String? username,
     String? password,
     String? role,
+    String? email,
   });
   Future<void> delete(int userId);
 }
@@ -53,6 +57,7 @@ class PegawaiRemoteDatasourceImpl implements PegawaiRemoteDatasource {
           namaUser: j['namaUser'] as String,
           username: j['username'] as String,
           role: j['role'] as String,
+          email: j['email'] as String?,
         );
       }).toList();
     } catch (e) {
@@ -66,6 +71,7 @@ class PegawaiRemoteDatasourceImpl implements PegawaiRemoteDatasource {
     required String username,
     required String password,
     required String role,
+    String? email,
   }) async {
     try {
       await _client.dio.post<Map<String, dynamic>>('/users', data: {
@@ -73,6 +79,7 @@ class PegawaiRemoteDatasourceImpl implements PegawaiRemoteDatasource {
         'username': username,
         'password': password,
         'role': role,
+        'email': ?email,
       });
     } catch (e) {
       throw _client.toApiException(e);
@@ -86,6 +93,7 @@ class PegawaiRemoteDatasourceImpl implements PegawaiRemoteDatasource {
     String? username,
     String? password,
     String? role,
+    String? email,
   }) async {
     try {
       await _client.dio.patch<Map<String, dynamic>>('/users/$userId', data: {
@@ -93,6 +101,7 @@ class PegawaiRemoteDatasourceImpl implements PegawaiRemoteDatasource {
         'username': ?username,
         'password': ?password,
         'role': ?role,
+        'email': ?email,
       });
     } catch (e) {
       throw _client.toApiException(e);

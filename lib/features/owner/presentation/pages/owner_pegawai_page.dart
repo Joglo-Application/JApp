@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../data/datasources/absensi_remote_datasource.dart';
 import '../../data/datasources/pegawai_remote_datasource.dart';
+import '../../data/datasources/pengaturan_remote_datasource.dart';
 import '../widgets/navigation/owner_drawer.dart';
 
 enum _StaffRole { supervisor, pointOfSale, dapur, gudang }
@@ -25,7 +27,56 @@ extension _StaffRoleLabel on _StaffRole {
         return 'Gudang';
     }
   }
+
+  Color get color => switch (this) {
+        _StaffRole.supervisor => const Color(0xFF7E57C2),
+        _StaffRole.pointOfSale => AppColors.primary,
+        _StaffRole.dapur => AppColors.error,
+        _StaffRole.gudang => AppColors.tertiary,
+      };
+
+  IconData get icon => switch (this) {
+        _StaffRole.supervisor => Icons.shield_moon_rounded,
+        _StaffRole.pointOfSale => Icons.point_of_sale_rounded,
+        _StaffRole.dapur => Icons.restaurant_rounded,
+        _StaffRole.gudang => Icons.warehouse_rounded,
+      };
 }
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    final p = parts.first;
+    return p.substring(0, p.length >= 2 ? 2 : 1).toUpperCase();
+  }
+  return (parts.first[0] + parts.last[0]).toUpperCase();
+}
+
+/// "04:59:35" → "04:59"; melewatkan placeholder "-".
+String _shortTime(String t) =>
+    t.length >= 5 && t.contains(':') ? t.substring(0, 5) : t;
+
+/// Pesan error yang ramah dari BE: gabungkan fieldErrors validasi bila ada,
+/// selain itu pakai pesan langsung (mis. "Username sudah terpakai").
+String _errText(Object e, String fallback) {
+  if (e is ApiException) {
+    final fe = e.details?['fieldErrors'];
+    if (fe is Map) {
+      final msgs = fe.values
+          .whereType<List>()
+          .expand((l) => l)
+          .map((m) => '$m')
+          .toList();
+      if (msgs.isNotEmpty) return msgs.join('\n');
+    }
+    return e.message;
+  }
+  return fallback;
+}
+
+final _usernameRe = RegExp(r'^[a-zA-Z0-9_]+$');
+final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 class _StaffData {
   _StaffData({
@@ -111,6 +162,7 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
           nama: u.namaUser,
           idAkses: u.username,
           role: role,
+          email: u.email ?? '',
         ));
       }
       if (!mounted) return;
@@ -163,8 +215,8 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
 
   Widget _buildAppBar(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.grey.shade700,
+      decoration: const BoxDecoration(
+        color: AppColors.secondary,
         border: Border(bottom: BorderSide(color: AppColors.secondaryContainer)),
       ),
       child: SafeArea(
@@ -213,20 +265,55 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
         const SizedBox(height: AppSpacing.x5),
         Row(
           children: [
-            Expanded(
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: role.color.withValues(alpha: 0.12),
+                borderRadius: AppRadius.sm,
+              ),
+              child: Icon(role.icon, size: 18, color: role.color),
+            ),
+            const SizedBox(width: AppSpacing.x2),
+            Text(
+              role.label,
+              style: AppTypography.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.onSurface,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x2),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceContainerHighest,
+                borderRadius: AppRadius.full,
+              ),
               child: Text(
-                role.label,
-                style: AppTypography.textTheme.titleMedium?.copyWith(
+                '${staff.length}',
+                style: AppTypography.textTheme.labelMedium?.copyWith(
+                  color: AppColors.onSurfaceVariant,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.onSurface,
                 ),
               ),
             ),
+            const Spacer(),
             _AddIconButton(
               onTap: () => _showTambahSheet(context, preselectedRole: role),
             ),
           ],
         ),
+        if (staff.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.x3),
+            child: Text(
+              'Belum ada ${role.label.toLowerCase()}.',
+              style: AppTypography.textTheme.bodySmall?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.x3),
         ...staff.asMap().entries.map(
           (entry) => Padding(
@@ -243,8 +330,14 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
   }
 
   Future<void> _onDelete(_StaffRole role, int index) async {
-    final id = _staffByRole[role]![index].userId;
+    final staff = _staffByRole[role]![index];
+    final id = staff.userId;
     if (id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _HapusStaffDialog(nama: staff.nama),
+    );
+    if (ok != true || !mounted) return;
     try {
       await _datasource.delete(id);
       await _loadStaff();
@@ -273,10 +366,12 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
               username: staff.idAkses,
               password: staff.kataSandi,
               role: _roleToApi(staff.role),
+              email: staff.email.isEmpty ? null : staff.email,
             );
             await _loadStaff();
-          } catch (_) {
-            if (mounted) _snack('Gagal menambah pegawai');
+            return null; // sukses
+          } catch (e) {
+            return _errText(e, 'Gagal menambah pegawai');
           }
         },
       ),
@@ -322,9 +417,17 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
       ),
       builder: (_) => _EditStaffSheet(staff: staff),
     );
-    if (result == null || !mounted) return;
+    if (result == null) return;
     final id = staff.userId;
     if (id == null) return;
+    if (result.deleted) {
+      if (!context.mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => _HapusStaffDialog(nama: staff.nama),
+      );
+      if (ok != true || !mounted) return;
+    }
     try {
       if (result.deleted) {
         await _datasource.delete(id);
@@ -336,12 +439,138 @@ class _OwnerPegawaiPageState extends State<OwnerPegawaiPage> {
           username: updated.idAkses,
           role: _roleToApi(updated.role),
           password: updated.kataSandi.isEmpty ? null : updated.kataSandi,
+          email: updated.email.isEmpty ? null : updated.email,
         );
       }
       await _loadStaff();
-    } catch (_) {
-      if (mounted) _snack('Gagal menyimpan perubahan');
+    } catch (e) {
+      if (mounted) _snack(_errText(e, 'Gagal menyimpan perubahan'));
     }
+  }
+}
+
+// ── Hapus confirmation dialog ─────────────────────────────────────────────────
+
+class _HapusStaffDialog extends StatelessWidget {
+  const _HapusStaffDialog({required this.nama});
+
+  final String nama;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.lg),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.x5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.person_remove_rounded,
+                  color: AppColors.error, size: 32),
+            ),
+            const SizedBox(height: AppSpacing.x4),
+            Text(
+              'Hapus akun pegawai?',
+              style: AppTypography.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.x2),
+            Text.rich(
+              TextSpan(
+                text: 'Akun ',
+                children: [
+                  TextSpan(
+                    text: nama,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const TextSpan(
+                    text: ' akan dihapus permanen dan tidak dapat login lagi.',
+                  ),
+                ],
+              ),
+              style: AppTypography.textTheme.bodySmall?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.x5),
+            Row(
+              children: [
+                Expanded(
+                  child: _DialogBtn(
+                    label: 'Batal',
+                    filled: false,
+                    color: AppColors.onSurfaceVariant,
+                    onTap: () => Navigator.of(context).pop(false),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(
+                  child: _DialogBtn(
+                    label: 'Hapus',
+                    filled: true,
+                    color: AppColors.error,
+                    onTap: () => Navigator.of(context).pop(true),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DialogBtn extends StatelessWidget {
+  const _DialogBtn({
+    required this.label,
+    required this.color,
+    required this.filled,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final bool filled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = filled ? Colors.white : color;
+    return Material(
+      color: filled ? color : Colors.transparent,
+      borderRadius: AppRadius.md,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.md,
+        child: Container(
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.md,
+            border: filled ? null : Border.all(color: color),
+          ),
+          child: Text(
+            label,
+            style: AppTypography.textTheme.titleSmall?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -460,41 +689,100 @@ class _StaffItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: onTap,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.outline),
-                borderRadius: AppRadius.md,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x4,
-                  vertical: AppSpacing.x4,
+    final color = staff.role.color;
+    return Material(
+      color: AppColors.surface,
+      borderRadius: AppRadius.md,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.md,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.md,
+            border: Border.all(color: AppColors.outlineVariant),
+          ),
+          padding: const EdgeInsets.all(AppSpacing.x3),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
                 ),
                 child: Text(
-                  '${staff.nama}  -  ${staff.idAkses}',
-                  style: AppTypography.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.onSurface,
+                  _initials(staff.nama),
+                  style: AppTypography.textTheme.titleSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: AppSpacing.x3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      staff.nama,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(Icons.badge_outlined,
+                            size: 13, color: AppColors.onSurfaceVariant),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            staff.idAkses,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.textTheme.bodySmall?.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (staff.email.isNotEmpty) ...[
+                          const SizedBox(width: AppSpacing.x2),
+                          Icon(Icons.email_outlined,
+                              size: 13, color: AppColors.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              staff.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  AppTypography.textTheme.bodySmall?.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x2),
+              IconButton(
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline_rounded,
+                    color: AppColors.error, size: 22),
+                tooltip: 'Hapus',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: AppSpacing.x3),
-        GestureDetector(
-          onTap: onDelete,
-          child: const Icon(
-            Icons.delete_outline_rounded,
-            color: AppColors.error,
-            size: 22,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -508,7 +796,10 @@ class _TambahStaffSheet extends StatefulWidget {
   });
 
   final _StaffRole? preselectedRole;
-  final ValueChanged<_StaffData> onTambah;
+
+  /// Mengembalikan `null` bila sukses, atau pesan error untuk ditampilkan
+  /// (sheet tetap terbuka agar user bisa memperbaiki input).
+  final Future<String?> Function(_StaffData) onTambah;
 
   @override
   State<_TambahStaffSheet> createState() => _TambahStaffSheetState();
@@ -546,6 +837,40 @@ class _TambahStaffSheetState extends State<_TambahStaffSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SheetHeader(title: 'Tambah Staff', onClose: () => Navigator.pop(context)),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.x4,
+                0,
+                AppSpacing.x4,
+                AppSpacing.x2,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.x3),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.10),
+                  borderRadius: AppRadius.sm,
+                  border: Border.all(
+                      color: AppColors.error.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.error_outline_rounded,
+                        size: 18, color: AppColors.error),
+                    const SizedBox(width: AppSpacing.x2),
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: AppTypography.textTheme.bodySmall?.copyWith(
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(
@@ -563,9 +888,9 @@ class _TambahStaffSheetState extends State<_TambahStaffSheet> {
                   const SizedBox(height: AppSpacing.x4),
                   _SheetField(
                     label: 'Email',
-                    required: true,
                     controller: _emailCtrl,
                     keyboardType: TextInputType.emailAddress,
+                    helper: 'Opsional',
                   ),
                   const SizedBox(height: AppSpacing.x4),
                   _RoleSelector(
@@ -576,9 +901,11 @@ class _TambahStaffSheetState extends State<_TambahStaffSheet> {
                   ),
                   const SizedBox(height: AppSpacing.x4),
                   _SheetField(
-                    label: 'ID Akses',
+                    label: 'ID Akses (Username Login)',
                     required: true,
                     controller: _idAksesCtrl,
+                    helper: 'Dipakai untuk login. Huruf, angka, dan underscore '
+                        'saja — tanpa spasi.',
                   ),
                   const SizedBox(height: AppSpacing.x4),
                   _SheetField(
@@ -586,30 +913,70 @@ class _TambahStaffSheetState extends State<_TambahStaffSheet> {
                     required: true,
                     controller: _kataSandiCtrl,
                     obscureText: true,
+                    helper: 'Minimal 6 karakter',
                   ),
                 ],
               ),
             ),
           ),
-          _BottomAction(label: 'Tambah', onTap: _onTambah),
+          _BottomAction(
+            label: _submitting ? 'Menambahkan…' : 'Tambah',
+            onTap: _submitting ? () {} : _onTambah,
+          ),
         ],
       ),
     );
   }
 
-  void _onTambah() {
+  bool _submitting = false;
+  String? _error;
+
+  Future<void> _onTambah() async {
+    if (_submitting) return;
     final nama = _namaCtrl.text.trim();
     final idAkses = _idAksesCtrl.text.trim();
-    if (nama.isEmpty || idAkses.isEmpty) return;
-    widget.onTambah(
+    final email = _emailCtrl.text.trim();
+    final sandi = _kataSandiCtrl.text;
+
+    // Validasi klien dengan pesan yang jelas (mencegah 422 dari server).
+    String? err;
+    if (nama.isEmpty) {
+      err = 'Nama staff wajib diisi';
+    } else if (idAkses.isEmpty) {
+      err = 'ID Akses (username login) wajib diisi';
+    } else if (!_usernameRe.hasMatch(idAkses)) {
+      err = 'ID Akses hanya boleh huruf, angka, dan underscore (tanpa spasi)';
+    } else if (sandi.length < 6) {
+      err = 'Kata sandi minimal 6 karakter';
+    } else if (email.isNotEmpty && !_emailRe.hasMatch(email)) {
+      err = 'Format email tidak valid';
+    }
+    if (err != null) {
+      setState(() => _error = err);
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final result = await widget.onTambah(
       _StaffData(
         nama: nama,
         idAkses: idAkses,
         role: _selectedRole,
-        email: _emailCtrl.text.trim(),
-        kataSandi: _kataSandiCtrl.text,
+        email: email,
+        kataSandi: sandi,
       ),
     );
+    if (!mounted) return;
+    if (result != null) {
+      setState(() {
+        _submitting = false;
+        _error = result;
+      });
+      return;
+    }
     Navigator.pop(context);
   }
 }
@@ -628,17 +995,20 @@ class _EditStaffSheet extends StatefulWidget {
 class _EditStaffSheetState extends State<_EditStaffSheet> {
   late _StaffRole _selectedRole;
   late final TextEditingController _namaCtrl;
+  late final TextEditingController _emailCtrl;
 
   @override
   void initState() {
     super.initState();
     _selectedRole = widget.staff.role;
     _namaCtrl = TextEditingController(text: widget.staff.nama);
+    _emailCtrl = TextEditingController(text: widget.staff.email);
   }
 
   @override
   void dispose() {
     _namaCtrl.dispose();
+    _emailCtrl.dispose();
     super.dispose();
   }
 
@@ -665,6 +1035,12 @@ class _EditStaffSheetState extends State<_EditStaffSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _SheetField(label: 'Nama Staff', controller: _namaCtrl),
+                  const SizedBox(height: AppSpacing.x4),
+                  _SheetField(
+                    label: 'Email',
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                  ),
                   const SizedBox(height: AppSpacing.x4),
                   _RoleSelector(
                     selected: _selectedRole,
@@ -696,7 +1072,7 @@ class _EditStaffSheetState extends State<_EditStaffSheet> {
           nama: nama,
           idAkses: widget.staff.idAkses,
           role: _selectedRole,
-          email: widget.staff.email,
+          email: _emailCtrl.text.trim(),
           kataSandi: widget.staff.kataSandi,
         ),
       ),
@@ -748,6 +1124,7 @@ class _SheetField extends StatelessWidget {
     this.required = false,
     this.keyboardType,
     this.obscureText = false,
+    this.helper,
   });
 
   final String label;
@@ -755,6 +1132,7 @@ class _SheetField extends StatelessWidget {
   final bool required;
   final TextInputType? keyboardType;
   final bool obscureText;
+  final String? helper;
 
   @override
   Widget build(BuildContext context) {
@@ -805,6 +1183,15 @@ class _SheetField extends StatelessWidget {
             ),
           ),
         ),
+        if (helper != null) ...[
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            helper!,
+            style: AppTypography.textTheme.bodySmall?.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1059,12 +1446,6 @@ class _KehadiranSheetState extends State<_KehadiranSheet> {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.x2),
-                const Icon(
-                  Icons.filter_list_rounded,
-                  color: AppColors.onSurfaceVariant,
-                  size: 22,
-                ),
-                const SizedBox(width: AppSpacing.x2),
                 Material(
                   color: AppColors.primary,
                   borderRadius: AppRadius.sm,
@@ -1138,17 +1519,15 @@ class _KehadiranSheetState extends State<_KehadiranSheet> {
                     ),
                   );
                 }
-                return ListView.separated(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x4,
-                    vertical: AppSpacing.x2,
-                  ),
+                return ListView.builder(
+                  padding: const EdgeInsets.all(AppSpacing.x4),
                   itemCount: records.length,
-                  separatorBuilder: (_, _) => const Divider(
-                    height: 1,
-                    color: AppColors.outlineVariant,
+                  itemBuilder: (_, i) => Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i == records.length - 1 ? 0 : AppSpacing.x3,
+                    ),
+                    child: _AttendanceCard(record: records[i]),
                   ),
-                  itemBuilder: (_, i) => _AttendanceRow(record: records[i]),
                 );
               },
             ),
@@ -1159,50 +1538,87 @@ class _KehadiranSheetState extends State<_KehadiranSheet> {
   }
 }
 
-class _AttendanceRow extends StatelessWidget {
-  const _AttendanceRow({required this.record});
+class _AttendanceCard extends StatelessWidget {
+  const _AttendanceCard({required this.record});
 
   final OwnerAbsensiRecord record;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x4),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.md,
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      padding: const EdgeInsets.all(AppSpacing.x3),
       child: Row(
         children: [
-          Expanded(
-            flex: 3,
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
             child: Text(
-              record.nama,
-              style: AppTypography.textTheme.bodyMedium?.copyWith(
-                color: AppColors.onSurface,
+              _initials(record.nama),
+              style: AppTypography.textTheme.titleSmall?.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ),
+          const SizedBox(width: AppSpacing.x3),
           Expanded(
-            flex: 4,
-            child: Text(
-              record.tanggal,
-              style: AppTypography.textTheme.bodyMedium?.copyWith(
-                color: AppColors.onSurface,
-              ),
-            ),
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _TimeBadge(time: record.jamMasuk),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
-                child: Text(
-                  '-',
-                  style: AppTypography.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.onSurfaceVariant,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  record.nama,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-              ),
-              _TimeBadge(time: record.jamKeluar),
-            ],
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Icon(Icons.event_rounded,
+                        size: 13, color: AppColors.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        record.tanggal,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.textTheme.bodySmall?.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x2),
+          _TimeBlock(
+            label: 'Masuk',
+            time: _shortTime(record.jamMasuk),
+            color: AppColors.tertiary,
+            icon: Icons.login_rounded,
+          ),
+          const SizedBox(width: AppSpacing.x2),
+          _TimeBlock(
+            label: 'Keluar',
+            time: _shortTime(record.jamKeluar),
+            color: record.jamKeluar == '-'
+                ? AppColors.onSurfaceVariant
+                : AppColors.error,
+            icon: Icons.logout_rounded,
           ),
         ],
       ),
@@ -1210,27 +1626,54 @@ class _AttendanceRow extends StatelessWidget {
   }
 }
 
-class _TimeBadge extends StatelessWidget {
-  const _TimeBadge({required this.time});
+class _TimeBlock extends StatelessWidget {
+  const _TimeBlock({
+    required this.label,
+    required this.time,
+    required this.color,
+    required this.icon,
+  });
 
+  final String label;
   final String time;
+  final Color color;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: 78,
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x3,
-        vertical: AppSpacing.x2,
-      ),
+          horizontal: AppSpacing.x2, vertical: AppSpacing.x2),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerHighest,
+        color: color.withValues(alpha: 0.10),
         borderRadius: AppRadius.sm,
       ),
-      child: Text(
-        time,
-        style: AppTypography.textTheme.bodySmall?.copyWith(
-          color: AppColors.onSurface,
-        ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: AppTypography.textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            time,
+            style: AppTypography.textTheme.titleSmall?.copyWith(
+              color: AppColors.onSurface,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1246,23 +1689,92 @@ class _PengaturanSheet extends StatefulWidget {
 }
 
 class _PengaturanSheetState extends State<_PengaturanSheet> {
+  final _ds = PengaturanRemoteDatasource();
+  final _jarakCtrl = TextEditingController(text: '100');
+  final _mapController = MapController();
+
   bool _batasiArea = false;
-  final _jarakCtrl = TextEditingController(text: '0');
+  double? _lat;
+  double? _lng;
+  bool _loading = true;
+  bool _saving = false;
+
+  static const _fallback = LatLng(-7.4558, 112.7183);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await _ds.fetchGrup('absensi');
+      if (!mounted) return;
+      setState(() {
+        _batasiArea = d['batasiArea'] as bool? ?? false;
+        _jarakCtrl.text =
+            '${(d['jarakMaksimumMeter'] as num?)?.toInt() ?? 100}';
+        _lat = (d['latitude'] as num?)?.toDouble();
+        _lng = (d['longitude'] as num?)?.toDouble();
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   void dispose() {
     _jarakCtrl.dispose();
+    _mapController.dispose();
     super.dispose();
+  }
+
+  LatLng get _center =>
+      (_lat != null && _lng != null) ? LatLng(_lat!, _lng!) : _fallback;
+
+  Future<void> _simpan() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _saving = true);
+    try {
+      await _ds.simpanGrup('absensi', {
+        'batasiArea': _batasiArea,
+        'jarakMaksimumMeter': int.tryParse(_jarakCtrl.text.trim()) ?? 100,
+        'latitude': _lat,
+        'longitude': _lng,
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Gagal menyimpan pengaturan')));
+      return;
+    }
+    if (!mounted) return;
+    navigator.pop();
+    messenger.showSnackBar(const SnackBar(
+      content: Text('Pengaturan absensi disimpan'),
+      backgroundColor: AppColors.tertiary,
+      behavior: SnackBarBehavior.floating,
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const SizedBox(
+        height: 220,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SheetHeader(
-          title: 'Pengaturan',
+          title: 'Pengaturan Absensi',
           onClose: () => Navigator.pop(context),
         ),
         Flexible(
@@ -1271,34 +1783,39 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DecoratedBox(
+                Container(
                   decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.outline),
-                    borderRadius: AppRadius.sm,
+                    color: AppColors.surface,
+                    border: Border.all(color: AppColors.outlineVariant),
+                    borderRadius: AppRadius.md,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x4,
-                      vertical: AppSpacing.x3,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Batasi area absensi di sekitar lokasi toko',
-                            style: AppTypography.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.onSurface,
-                            ),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.x4,
+                    AppSpacing.x2,
+                    AppSpacing.x3,
+                    AppSpacing.x2,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.my_location_rounded,
+                          size: 20, color: AppColors.primary),
+                      const SizedBox(width: AppSpacing.x3),
+                      Expanded(
+                        child: Text(
+                          'Batasi area absensi di sekitar lokasi toko',
+                          style: AppTypography.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurface,
                           ),
                         ),
-                        Switch(
-                          value: _batasiArea,
-                          onChanged: (v) => setState(() => _batasiArea = v),
-                          activeThumbColor: AppColors.primary,
-                          activeTrackColor: AppColors.primaryContainer,
-                        ),
-                      ],
-                    ),
+                      ),
+                      Switch(
+                        value: _batasiArea,
+                        onChanged: (v) => setState(() => _batasiArea = v),
+                        activeThumbColor: AppColors.primary,
+                        activeTrackColor:
+                            AppColors.primary.withValues(alpha: 0.5),
+                      ),
+                    ],
                   ),
                 ),
                 if (_batasiArea) ...[
@@ -1307,6 +1824,7 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
                     'Jarak Maksimum',
                     style: AppTypography.textTheme.bodyMedium?.copyWith(
                       color: AppColors.onSurface,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.x2),
@@ -1320,8 +1838,9 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
                             color: AppColors.onSurface,
                           ),
                           decoration: InputDecoration(
+                            isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.x4,
+                              horizontal: AppSpacing.x3,
                               vertical: AppSpacing.x3,
                             ),
                             border: OutlineInputBorder(
@@ -1336,40 +1855,52 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: AppRadius.sm,
-                              borderSide:
-                                  const BorderSide(color: AppColors.primary),
+                              borderSide: const BorderSide(
+                                  color: AppColors.primary, width: 2),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.x2),
-                      DecoratedBox(
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.x4,
+                          vertical: AppSpacing.x3,
+                        ),
                         decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.outline),
+                          color: AppColors.background,
+                          border: Border.all(color: AppColors.outlineVariant),
                           borderRadius: AppRadius.sm,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.x4,
-                            vertical: AppSpacing.x3,
-                          ),
-                          child: Text(
-                            'Meter',
-                            style: AppTypography.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.onSurface,
-                            ),
+                        child: Text(
+                          'Meter',
+                          style: AppTypography.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurfaceVariant,
                           ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.x4),
-                  Text(
-                    'Alamat Toko',
-                    style: AppTypography.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.onSurface,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        'Lokasi Toko',
+                        style: AppTypography.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.onSurface,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        _lat == null
+                            ? 'Ketuk peta untuk menandai'
+                            : '${_lat!.toStringAsFixed(5)}, ${_lng!.toStringAsFixed(5)}',
+                        style: AppTypography.textTheme.bodySmall?.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.x2),
                   ClipRRect(
@@ -1377,9 +1908,14 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
                     child: SizedBox(
                       height: 240,
                       child: FlutterMap(
-                        options: const MapOptions(
-                          initialCenter: LatLng(-7.4558, 112.7183),
-                          initialZoom: 13,
+                        mapController: _mapController,
+                        options: MapOptions(
+                          initialCenter: _center,
+                          initialZoom: 15,
+                          onTap: (_, latlng) => setState(() {
+                            _lat = latlng.latitude;
+                            _lng = latlng.longitude;
+                          }),
                         ),
                         children: [
                           TileLayer(
@@ -1387,18 +1923,19 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
                                 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                             userAgentPackageName: 'com.resto_pos',
                           ),
-                          const MarkerLayer(
-                            markers: [
-                              Marker(
-                                point: LatLng(-7.4558, 112.7183),
-                                child: Icon(
-                                  Icons.location_on,
-                                  color: AppColors.error,
-                                  size: 36,
+                          if (_lat != null && _lng != null)
+                            MarkerLayer(
+                              markers: [
+                                Marker(
+                                  point: LatLng(_lat!, _lng!),
+                                  child: const Icon(
+                                    Icons.location_on,
+                                    color: AppColors.error,
+                                    size: 36,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -1409,9 +1946,10 @@ class _PengaturanSheetState extends State<_PengaturanSheet> {
             ),
           ),
         ),
-        if (_batasiArea)
-          _BottomAction(label: 'Simpan', onTap: () => Navigator.pop(context)),
-        if (!_batasiArea) const SizedBox(height: AppSpacing.x4),
+        _BottomAction(
+          label: _saving ? 'Menyimpan…' : 'Simpan',
+          onTap: _saving ? () {} : _simpan,
+        ),
       ],
     );
   }
