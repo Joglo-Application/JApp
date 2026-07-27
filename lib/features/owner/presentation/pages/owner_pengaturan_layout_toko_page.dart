@@ -155,7 +155,7 @@ class _OwnerPengaturanLayoutTokoPageState
                       ),
                       itemCount: _layouts.length,
                       buildDefaultDragHandles: false,
-                      onReorderItem: _onReorder,
+                      onReorder: _onReorder,
                       itemBuilder: (_, i) => Padding(
                         key: ValueKey(_layouts[i].areaId),
                         padding: const EdgeInsets.only(bottom: AppSpacing.x3),
@@ -268,10 +268,11 @@ class _OwnerPengaturanLayoutTokoPageState
     await _muat();
   }
 
-  /// Simpan urutan baru setelah drag. `newIndex` dari [onReorderItem] sudah
-  /// disesuaikan (indeks final setelah item dipindah).
+  /// Simpan urutan baru setelah drag. Memakai `onReorder` (kompatibel semua
+  /// versi Flutter) — `newIndex` dinaikkan bila item dipindah ke bawah.
   Future<void> _onReorder(int oldIndex, int newIndex) async {
     setState(() {
+      if (newIndex > oldIndex) newIndex -= 1;
       final item = _layouts.removeAt(oldIndex);
       _layouts.insert(newIndex, item);
     });

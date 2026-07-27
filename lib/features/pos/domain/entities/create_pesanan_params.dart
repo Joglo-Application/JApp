@@ -36,6 +36,15 @@ class OrderDiscountParams {
   final String? promoNama;
 }
 
+/// Override sementara Pajak / Biaya Layanan untuk satu pesanan (disetujui PIN
+/// supervisor di POS). `amount` = nominal Rp, `percent` = % dari subtotal.
+class TarifOverrideParams {
+  const TarifOverrideParams({required this.tipe, required this.nilai});
+
+  final String tipe; // 'amount' | 'percent'
+  final double nilai;
+}
+
 class CreatePesananParams {
   const CreatePesananParams({
     required this.items,
@@ -45,6 +54,8 @@ class CreatePesananParams {
     this.mejaId,
     this.memberId,
     this.diskon,
+    this.pajakOverride,
+    this.layananOverride,
     this.hold = false,
   });
 
@@ -57,6 +68,10 @@ class CreatePesananParams {
   final int? mejaId;
   final int? memberId;
   final OrderDiscountParams? diskon;
+
+  /// Override sementara Pajak/Biaya Layanan pesanan ini; null = pakai default toko.
+  final TarifOverrideParams? pajakOverride;
+  final TarifOverrideParams? layananOverride;
 
   /// true = simpan sebagai draft "held" (parkir): tanpa potong stok / ke dapur.
   final bool hold;
