@@ -16,6 +16,7 @@ class UpdateMenuParams {
     this.produkKhususMulai,
     this.produkKhususSelesai,
     this.catatan,
+    this.imageUrl,
   });
 
   final String id;
@@ -35,4 +36,7 @@ class UpdateMenuParams {
   final String? produkKhususMulai;
   final String? produkKhususSelesai;
   final String? catatan;
+
+  /// URL foto yang sudah diunggah (POST /upload) — disimpan bersama menu.
+  final String? imageUrl;
 }

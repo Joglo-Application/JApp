@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -395,16 +397,31 @@ class _FotoKategoriPicker extends StatelessWidget {
           border: Border.all(color: AppColors.outline),
         ),
         clipBehavior: Clip.antiAlias,
-        child: fotoPath != null
-            ? Image.file(File(fotoPath!), fit: BoxFit.cover)
-            : const Icon(
-                Icons.image_rounded,
-                color: AppColors.onSurfaceVariant,
-                size: 32,
-              ),
+        child: _buildPreview(),
       ),
     );
   }
+
+  Widget _buildPreview() {
+    final path = fotoPath;
+    if (path == null) return _placeholder();
+    // Image.file tidak didukung di web. Di web, path hasil pick berupa blob URL
+    // yang bisa dimuat via Image.network; fallback ke ikon bila gagal/kedaluwarsa.
+    if (kIsWeb) {
+      return Image.network(
+        path,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _placeholder(),
+      );
+    }
+    return Image.file(File(path), fit: BoxFit.cover);
+  }
+
+  Widget _placeholder() => const Icon(
+        Icons.image_rounded,
+        color: AppColors.onSurfaceVariant,
+        size: 32,
+      );
 
   Future<void> _showPickerSheet(BuildContext context) async {
     final source = await showModalBottomSheet<ImageSource>(

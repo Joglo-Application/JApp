@@ -1,10 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/config/api_config.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -12,6 +13,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../owner/data/datasources/stok_gudang_remote_datasource.dart';
 import '../../../owner/domain/entities/stok_gudang_item.dart';
+import '../../../supplier/presentation/widgets/foto_source_picker.dart';
 import '../../data/datasources/menu_remote_datasource.dart';
 import '../../domain/entities/inventori_item.dart';
 import '../../domain/entities/menu_resep_input.dart';
@@ -54,13 +56,16 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
   late final _hargaCtrl = TextEditingController(
     text: widget.menu != null ? widget.menu!.price.toInt().toString() : '',
   );
-  late final _stokCtrl =
-      TextEditingController(text: widget.item.qtyStok.toString());
-  late final _peringatanStokCtrl =
-      TextEditingController(text: widget.item.qtyTahan.toString());
+  late final _stokCtrl = TextEditingController(
+    text: widget.item.qtyStok.toString(),
+  );
+  late final _peringatanStokCtrl = TextEditingController(
+    text: widget.item.qtyTahan.toString(),
+  );
   final _royaltyCtrl = TextEditingController();
 
-  XFile? _pickedImage;
+  Uint8List? _pickedImageBytes; // pratinjau web-safe (Image.memory)
+  String? _pickedFileName; // nama berkas foto (untuk content-type saat unggah)
   late String? _kategori = widget.item.kategori;
   bool _produkKhusus = false;
   late bool _tampilkanDiPos = widget.menu?.isAvailable ?? true;
@@ -73,8 +78,6 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
 
   /// Resep dimuat dari server saat halaman dibuka (GET /menus/{id}/resep).
   bool _loadingResep = true;
-
-  final _picker = ImagePicker();
 
   static const _kategoriList = [
     'Makanan',
@@ -107,7 +110,8 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
   /// Muat resep tersimpan (GET /menus/{id}/resep) lalu cocokkan ke stok gudang
   /// agar info stok/unit-nya akurat. Tidak menandai halaman "berubah".
   Future<void> _loadResep() async {
-    final menuId = int.tryParse(InventoriProvider.menuIdOf(widget.item.id)) ?? 0;
+    final menuId =
+        int.tryParse(InventoriProvider.menuIdOf(widget.item.id)) ?? 0;
     if (menuId <= 0) {
       setState(() => _loadingResep = false);
       return;
@@ -117,7 +121,8 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
       final stok = await StokGudangRemoteDatasourceImpl().fetchStokGudang();
       final byId = {for (final m in stok) m.bahanId: m.toEntity()};
       final entries = resep.map((r) {
-        final item = byId[r.bahanId] ??
+        final item =
+            byId[r.bahanId] ??
             StokGudangItem(
               id: 'STK-${r.bahanId}',
               bahanId: r.bahanId,
@@ -127,7 +132,10 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
               qtyStok: 0,
               qtyTahan: 0,
             );
-        final entry = ResepEntry(item, initialJumlah: _fmtJumlah(r.jumlahPakai));
+        final entry = ResepEntry(
+          item,
+          initialJumlah: _fmtJumlah(r.jumlahPakai),
+        );
         // Mengubah jumlah bahan menandai halaman berubah (Simpan aktif).
         entry.jumlah.addListener(_markDirty);
         return entry;
@@ -166,38 +174,47 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
         child: Column(
           children: [
             _buildHeader(context),
-            const Divider(
-                height: 1, thickness: 1, color: AppColors.outlineVariant),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.x4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _card([
-                      _buildFotoSection(),
-                      _sectionDivider(),
-                      _buildNamaSection(),
-                      _sectionDivider(),
-                      _buildKategoriSection(),
-                      _sectionDivider(),
-                      _buildHargaSection(),
-                    ]),
-                    _card([
-                      _buildLacakInventoriSection(),
-                      _sectionDivider(),
-                      _buildResepMakananSection(),
-                    ]),
-                    _card([
-                      _buildRoyaltySection(),
-                      _sectionDivider(),
-                      _buildProdukKhususSection(),
-                      _sectionDivider(),
-                      _buildTampilkanDiPosSection(),
-                    ]),
-                    const SizedBox(height: AppSpacing.x8),
-                  ],
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Kiri: blok unggah foto ──
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.x4),
+                    child: SizedBox(width: 480, child: _buildFotoSection()),
+                  ),
+                  // ── Kanan: form (tidak diubah) ──
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(AppSpacing.x4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _card([
+                            _buildNamaSection(),
+                            _sectionDivider(),
+                            _buildKategoriSection(),
+                            _sectionDivider(),
+                            _buildHargaSection(),
+                          ]),
+                          _card([
+                            _buildLacakInventoriSection(),
+                            _sectionDivider(),
+                            _buildResepMakananSection(),
+                          ]),
+                          _card([
+                            _buildRoyaltySection(),
+                            _sectionDivider(),
+                            _buildProdukKhususSection(),
+                            _sectionDivider(),
+                            _buildTampilkanDiPosSection(),
+                          ]),
+                          const SizedBox(height: AppSpacing.x8),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -207,77 +224,53 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
   }
 
   Widget _card(List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.x3),
-        padding: const EdgeInsets.all(AppSpacing.x4),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: AppRadius.md,
-          border: Border.all(color: AppColors.outlineVariant),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
-        ),
-      );
+    margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+    padding: const EdgeInsets.all(AppSpacing.x4),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: AppRadius.md,
+      border: Border.all(color: AppColors.outlineVariant),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    ),
+  );
 
   Widget _sectionDivider() => const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.x4),
-        child: Divider(
-            height: 1, thickness: 1, color: AppColors.outlineVariant),
-      );
+    padding: EdgeInsets.symmetric(vertical: AppSpacing.x4),
+    child: Divider(height: 1, thickness: 1, color: AppColors.outlineVariant),
+  );
 
   Widget _buildHeader(BuildContext context) {
-    return Padding(
+    return Container(
+      color: AppColors.primary,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.x4,
         vertical: AppSpacing.x3,
       ),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: AppRadius.sm,
-            ),
-            child: const Icon(
-              Icons.inventory_2_rounded,
-              color: AppColors.primary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.x3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Edit Item',
-                  style: AppTypography.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.onSurface,
-                  ),
-                ),
-                Text(
-                  'Ubah detail produk',
-                  style: AppTypography.textTheme.bodySmall?.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
           SimpanButton(enabled: _canSave, onTap: _onSimpan),
+          const Spacer(),
+          Text(
+            'Edit Item',
+            style: AppTypography.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppColors.onPrimary,
+            ),
+          ),
           const SizedBox(width: AppSpacing.x2),
           InkWell(
             onTap: () => context.pop(),
             borderRadius: AppRadius.full,
             child: const Padding(
               padding: EdgeInsets.all(AppSpacing.x1),
-              child: Icon(Icons.close_rounded,
-                  size: 24, color: AppColors.onSurface),
+              child: Icon(
+                Icons.close_rounded,
+                size: 24,
+                color: AppColors.onPrimary,
+              ),
             ),
           ),
         ],
@@ -291,76 +284,89 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
       children: [
         const SectionLabel('Foto'),
         const SizedBox(height: AppSpacing.x3),
-        Row(
-          children: [
-            GestureDetector(
-              onTap: _pickImage,
-              child: Stack(
-                children: [
-                  Container(
-                    width: 88,
-                    height: 88,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceContainerHighest,
-                      borderRadius: AppRadius.md,
-                      border: Border.all(color: AppColors.outline),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: _buildFotoPreview(),
-                  ),
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.photo_camera_rounded,
-                        size: 14,
-                        color: AppColors.onPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+        GestureDetector(
+          onTap: _pickImage,
+          child: _DashedBorder(
+            radius: 12,
+            color: AppColors.primary,
+            child: Container(
+              width: double.infinity,
+              height: 440,
+              decoration: BoxDecoration(
+                color: AppColors.primaryContainer.withValues(alpha: 0.25),
+                borderRadius: AppRadius.md,
               ),
+              clipBehavior: Clip.antiAlias,
+              child: _buildFotoPreview() ?? _buildFotoPlaceholder(),
             ),
-            const SizedBox(width: AppSpacing.x3),
-            Expanded(
-              child: Text(
-                'Ketuk untuk mengunggah atau mengganti foto produk.',
-                style: AppTypography.textTheme.bodySmall?.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildFotoPreview() {
-    if (_pickedImage != null) {
-      return Image.file(File(_pickedImage!.path), fit: BoxFit.cover);
+  /// Pratinjau foto: foto baru yang dipilih menang (web-safe via Image.memory);
+  /// lalu foto lokal lama (mobile), lalu foto dari server (imageUrl). `null`
+  /// bila tak ada foto → pemanggil menampilkan placeholder.
+  Widget? _buildFotoPreview() {
+    if (_pickedImageBytes != null) {
+      return Image.memory(_pickedImageBytes!, fit: BoxFit.cover);
     }
-    if (widget.item.localImagePath != null) {
+    // Image.file tidak didukung di web; hanya dipakai di mobile.
+    if (!kIsWeb && widget.item.localImagePath != null) {
       return Image.file(File(widget.item.localImagePath!), fit: BoxFit.cover);
     }
-    // `imageUrl` dari server dilewati: belum ada backend gambar dan sebagian
-    // menunjuk halaman HTML → Image.network melempar ImageCodecException.
-    return const Icon(
-      Icons.add_photo_alternate_rounded,
-      color: AppColors.onSurfaceVariant,
-      size: 32,
+    // Foto tersimpan di server (URL relatif diubah jadi absolut dulu).
+    final url = ApiConfig.resolveImageUrl(widget.item.imageUrl);
+    if (url != null) {
+      return Image.network(
+        url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _buildFotoPlaceholder(),
+      );
+    }
+    return null;
+  }
+
+  Widget _buildFotoPlaceholder() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(
+          Icons.cloud_upload_outlined,
+          size: 48,
+          color: AppColors.primary,
+        ),
+        const SizedBox(height: AppSpacing.x3),
+        Text(
+          'Upload Foto',
+          style: AppTypography.textTheme.bodyMedium?.copyWith(
+            color: AppColors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x2),
+        Text(
+          'JPEG, PNG, atau WebP · maks 5 MB',
+          style: AppTypography.textTheme.bodySmall?.copyWith(
+            color: AppColors.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 
   Future<void> _pickImage() async {
-    final image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image != null) setState(() { _pickedImage = image; _dirty = true; });
+    // Pilih sumber (kamera/galeri) + persetujuan kamera lewat helper bersama.
+    final file = await pickFotoFromSource(context);
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _pickedImageBytes = bytes;
+      _pickedFileName = file.name;
+      _dirty = true;
+    });
   }
 
   Widget _buildNamaSection() {
@@ -393,8 +399,11 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
             ),
             child: Row(
               children: [
-                Icon(Icons.keyboard_arrow_down_rounded,
-                    color: AppColors.onSurfaceVariant, size: 20),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.onSurfaceVariant,
+                  size: 20,
+                ),
                 const SizedBox(width: AppSpacing.x2),
                 Text(
                   _kategori ?? 'Pilih kategori',
@@ -619,7 +628,10 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
         ),
         Switch(
           value: _tampilkanDiPos,
-          onChanged: (v) => setState(() { _tampilkanDiPos = v; _dirty = true; }),
+          onChanged: (v) => setState(() {
+            _tampilkanDiPos = v;
+            _dirty = true;
+          }),
           activeTrackColor: AppColors.primary,
           activeThumbColor: AppColors.onPrimary,
         ),
@@ -649,7 +661,10 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
       builder: (_) => KategoriDialog(
         selected: _kategori,
         options: _kategoriList,
-        onSelect: (k) => setState(() { _kategori = k; _dirty = true; }),
+        onSelect: (k) => setState(() {
+          _kategori = k;
+          _dirty = true;
+        }),
       ),
     );
   }
@@ -661,25 +676,51 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) setState(() { _tanggalKhusus = picked; _dirty = true; });
+    if (picked != null) {
+      setState(() {
+        _tanggalKhusus = picked;
+        _dirty = true;
+      });
+    }
   }
 
   String _formatDate(DateTime dt) =>
       '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
 
-  void _onSimpan() {
+  Future<void> _onSimpan() async {
     if (!_canSave) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = GoRouter.of(context);
+
+    // Foto baru (bila ada) diunggah dulu; URL-nya dikirim bersama perubahan.
+    String? imageUrl;
+    if (_pickedImageBytes != null) {
+      try {
+        imageUrl = await MenuRemoteDatasourceImpl().uploadFoto(
+          bytes: _pickedImageBytes!,
+          namaFile: _pickedFileName ?? 'foto.jpg',
+        );
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Foto gagal diunggah, coba lagi')),
+        );
+        return;
+      }
+    }
+
     final resep = _resepEntries
-        .map((e) => MenuResepInput(
-              bahanId: e.item.bahanId,
-              jumlahPakai: double.tryParse(e.jumlah.text.trim()) ?? 0,
-            ))
+        .map(
+          (e) => MenuResepInput(
+            bahanId: e.item.bahanId,
+            jumlahPakai: double.tryParse(e.jumlah.text.trim()) ?? 0,
+          ),
+        )
         .where((r) => r.jumlahPakai > 0)
         .toList();
 
     final isKhusus = _produkKhusus && _tanggalKhusus != null;
 
-    context.pop(
+    navigator.pop(
       UpdateMenuParams(
         // Inventori id "INV-###" → menuId untuk PATCH /menus/{id}.
         id: InventoriProvider.menuIdOf(widget.item.id),
@@ -692,6 +733,7 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
         isProdukKhusus: isKhusus,
         produkKhususMulai: isKhusus ? _apiDate(_tanggalKhusus!.start) : null,
         produkKhususSelesai: isKhusus ? _apiDate(_tanggalKhusus!.end) : null,
+        imageUrl: imageUrl,
       ),
     );
   }
@@ -699,4 +741,62 @@ class _InventoriEditItemPageState extends State<InventoriEditItemPage> {
   /// `YYYY-MM-DD` for the API (the display helper uses dd/MM/yyyy).
   String _apiDate(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+// ── Dashed border ─────────────────────────────────────────────────────────────
+
+class _DashedBorder extends StatelessWidget {
+  const _DashedBorder({
+    required this.child,
+    required this.radius,
+    required this.color,
+  });
+  final Widget child;
+  final double radius;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _DashedRRectPainter(radius: radius, color: color),
+      child: child,
+    );
+  }
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  _DashedRRectPainter({required this.radius, required this.color});
+  final double radius;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    const dash = 6.0;
+    const gap = 5.0;
+    final source = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    final dashed = Path();
+    for (final metric in source.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = distance + dash;
+        dashed.addPath(
+          metric.extractPath(distance, next.clamp(0.0, metric.length)),
+          Offset.zero,
+        );
+        distance = next + gap;
+      }
+    }
+    canvas.drawPath(dashed, paint);
+  }
+
+  @override
+  bool shouldRepaint(_DashedRRectPainter oldDelegate) =>
+      oldDelegate.radius != radius || oldDelegate.color != color;
 }

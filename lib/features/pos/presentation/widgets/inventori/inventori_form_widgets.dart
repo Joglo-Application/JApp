@@ -269,8 +269,11 @@ class ResepEntryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label =
-        '${entry.item.nama} - ${entry.item.unitProduk} (${entry.item.qtyStok})';
+    final prefix = '${entry.item.nama} - ${entry.item.unitProduk}';
+    final stok = entry.item.qtyStok;
+    final baseStyle = AppTypography.textTheme.bodySmall?.copyWith(
+      color: AppColors.onSurfaceVariant,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -282,12 +285,39 @@ class ResepEntryRow extends StatelessWidget {
                   size: 20, color: AppColors.primary),
             ),
             const SizedBox(width: AppSpacing.x2),
+            // Label reaktif: saat mengetik jumlah pakai, tampilkan sisa stok
+            // gudang secara langsung (mis. "(646 → sisa 600)"). Merah bila
+            // pemakaian melebihi stok. Ini hanya pratinjau — stok asli tak
+            // berubah sampai produk benar-benar terjual/diproduksi.
             Expanded(
-              child: Text(
-                label,
-                style: AppTypography.textTheme.bodySmall?.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
+              child: ListenableBuilder(
+                listenable: entry.jumlah,
+                builder: (context, _) {
+                  final pakai = int.tryParse(entry.jumlah.text.trim()) ?? 0;
+                  if (pakai <= 0) {
+                    return Text('$prefix ($stok)', style: baseStyle);
+                  }
+                  final sisa = stok - pakai;
+                  final cukup = sisa >= 0;
+                  return Text.rich(
+                    TextSpan(
+                      style: baseStyle,
+                      children: [
+                        TextSpan(text: '$prefix ($stok → '),
+                        TextSpan(
+                          text: 'sisa $sisa',
+                          style: TextStyle(
+                            color: cukup
+                                ? AppColors.tertiary
+                                : AppColors.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const TextSpan(text: ')'),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ],

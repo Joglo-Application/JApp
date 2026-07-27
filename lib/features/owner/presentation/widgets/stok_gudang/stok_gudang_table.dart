@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../../../core/config/api_config.dart';
 import '../../../../../../core/theme/app_colors.dart';
 import '../../../../../../core/theme/app_radius.dart';
 import '../../../../../../core/theme/app_spacing.dart';
@@ -316,9 +317,25 @@ class _ProductAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Belum ada backend gambar, dan sebagian `imageUrl` menunjuk halaman HTML
-    // (bukan gambar) sehingga Image.network melempar ImageCodecException.
-    // Sementara selalu tampilkan avatar inisial.
+    // Foto dari server (URL relatif diubah jadi absolut dulu); Image.network
+    // web-safe dengan fallback ke avatar inisial bila gagal / tak ada foto.
+    final url = ApiConfig.resolveImageUrl(item.imageUrl);
+    if (url != null) {
+      return ClipRRect(
+        borderRadius: AppRadius.sm,
+        child: Image.network(
+          url,
+          width: 44,
+          height: 44,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _initialAvatar(),
+        ),
+      );
+    }
+    return _initialAvatar();
+  }
+
+  Widget _initialAvatar() {
     return Container(
       width: 44,
       height: 44,

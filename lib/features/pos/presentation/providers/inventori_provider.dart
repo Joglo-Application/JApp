@@ -55,7 +55,23 @@ class InventoriProvider extends ChangeNotifier {
   InventoriStatusFilter? get statusFilter => _statusFilter;
   String get searchQuery => _searchQuery;
 
-  Set<String> get availableKategori => _all.map((i) => i.kategori).toSet();
+  /// Kategori unik tanpa peduli huruf besar/kecil, ditampilkan Title Case —
+  /// mis. "makanan" & "Makanan" digabung jadi satu entri "Makanan".
+  Set<String> get availableKategori {
+    final byLower = <String, String>{};
+    for (final i in _all) {
+      final k = i.kategori.trim();
+      if (k.isEmpty) continue;
+      byLower.putIfAbsent(k.toLowerCase(), () => _titleCase(k));
+    }
+    return byLower.values.toSet();
+  }
+
+  static String _titleCase(String s) => s
+      .split(' ')
+      .where((w) => w.isNotEmpty)
+      .map((w) => '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}')
+      .join(' ');
 
   /// Looks up the richer `GET /menus` record (harga, isActive) for an
   /// inventori item, used to prefill the edit form. Null if not found —
@@ -80,8 +96,9 @@ class InventoriProvider extends ChangeNotifier {
   /// Returns the image path (local file or network URL) of the first item
   /// in [kategori] that has an image, or null if none found.
   String? kategoriImage(String kategori) {
+    final target = kategori.toLowerCase();
     for (final item in _all) {
-      if (item.kategori == kategori) {
+      if (item.kategori.toLowerCase() == target) {
         final img = item.localImagePath ?? item.imageUrl;
         if (img != null) return img;
       }
@@ -95,7 +112,8 @@ class InventoriProvider extends ChangeNotifier {
         if (i.status != InventoriStatus.rendah) return false;
       } else if (_statusFilter == InventoriStatusFilter.tidakAdaStok) {
         if (i.status != InventoriStatus.habis) return false;
-      } else if (_kategoriFilter != null && i.kategori != _kategoriFilter) {
+      } else if (_kategoriFilter != null &&
+          i.kategori.toLowerCase() != _kategoriFilter!.toLowerCase()) {
         return false;
       }
       if (_searchQuery.isNotEmpty &&

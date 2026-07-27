@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/create_menu_params.dart';
 import '../../domain/entities/update_menu_params.dart';
@@ -25,13 +27,19 @@ abstract class MenuRemoteDatasource {
 
   Future<MenuModel> updateMenu(UpdateMenuParams params);
 
+  /// Mengunggah gambar (POST /upload) dan mengembalikan URL publiknya.
+  Future<String> uploadFoto({
+    required List<int> bytes,
+    required String namaFile,
+  });
+
   /// Resep (bahan + jumlah pakai) sebuah menu.
   Future<List<ResepBahan>> fetchResep(int menuId);
 }
 
 class MenuRemoteDatasourceImpl implements MenuRemoteDatasource {
   MenuRemoteDatasourceImpl({ApiClient? client})
-      : _client = client ?? ApiClient.instance;
+    : _client = client ?? ApiClient.instance;
 
   final ApiClient _client;
 
@@ -86,12 +94,13 @@ class MenuRemoteDatasourceImpl implements MenuRemoteDatasource {
             'produkKhususSelesai': params.produkKhususSelesai,
           if (params.catatan != null && params.catatan!.isNotEmpty)
             'catatan': params.catatan,
+          if (params.imageUrl != null && params.imageUrl!.isNotEmpty)
+            'imageUrl': params.imageUrl,
           if (params.resep.isNotEmpty)
             'resep': params.resep
-                .map((r) => {
-                      'bahanId': r.bahanId,
-                      'jumlahPakai': r.jumlahPakai,
-                    })
+                .map(
+                  (r) => {'bahanId': r.bahanId, 'jumlahPakai': r.jumlahPakai},
+                )
                 .toList(),
         },
       );
@@ -120,12 +129,13 @@ class MenuRemoteDatasourceImpl implements MenuRemoteDatasource {
             'produkKhususSelesai': params.produkKhususSelesai,
           if (params.catatan != null && params.catatan!.isNotEmpty)
             'catatan': params.catatan,
+          if (params.imageUrl != null && params.imageUrl!.isNotEmpty)
+            'imageUrl': params.imageUrl,
           if (params.resep.isNotEmpty)
             'resep': params.resep
-                .map((r) => {
-                      'bahanId': r.bahanId,
-                      'jumlahPakai': r.jumlahPakai,
-                    })
+                .map(
+                  (r) => {'bahanId': r.bahanId, 'jumlahPakai': r.jumlahPakai},
+                )
                 .toList(),
         },
       );
@@ -137,10 +147,42 @@ class MenuRemoteDatasourceImpl implements MenuRemoteDatasource {
   }
 
   @override
+  Future<String> uploadFoto({
+    required List<int> bytes,
+    required String namaFile,
+  }) async {
+    // POST /upload (multipart). Dikirim sebagai bytes supaya bekerja di web.
+    try {
+      final ext = namaFile.split('.').last.toLowerCase();
+      final subtype = switch (ext) {
+        'png' => 'png',
+        'webp' => 'webp',
+        _ => 'jpeg',
+      };
+      final form = FormData.fromMap({
+        'file': MultipartFile.fromBytes(
+          bytes,
+          filename: namaFile,
+          contentType: DioMediaType('image', subtype),
+        ),
+      });
+      final res = await _client.dio.post<Map<String, dynamic>>(
+        '/upload',
+        data: form,
+      );
+      final data = res.data?['data'] as Map<String, dynamic>? ?? const {};
+      return (data['url'] ?? '').toString();
+    } catch (e) {
+      throw _client.toApiException(e);
+    }
+  }
+
+  @override
   Future<List<ResepBahan>> fetchResep(int menuId) async {
     try {
-      final res =
-          await _client.dio.get<Map<String, dynamic>>('/menus/$menuId/resep');
+      final res = await _client.dio.get<Map<String, dynamic>>(
+        '/menus/$menuId/resep',
+      );
       final rows = res.data?['data'] as List<dynamic>? ?? const [];
       return rows.map((e) {
         final m = e as Map<String, dynamic>;
