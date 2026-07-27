@@ -24,17 +24,11 @@ class TarifSetting {
 }
 
 /// Baca & ubah default Pajak / Biaya Layanan toko lewat API pengaturan.
+/// Baca default Pajak & Biaya Layanan toko (grup pengaturan `pajak`) sebagai
+/// baseline POS. Override sementara per pesanan dikirim lewat payload pesanan,
+/// bukan lewat datasource ini.
 abstract class TarifSettingDatasource {
   Future<TarifSetting> fetch();
-
-  /// Ubah cepat dari POS — butuh PIN supervisor (server memverifikasinya).
-  /// [target] = 'pajak' | 'layanan'.
-  Future<TarifSetting> update({
-    required String target,
-    required DiscountType tipe,
-    required double nilai,
-    required String pin,
-  });
 }
 
 class TarifSettingDatasourceImpl implements TarifSettingDatasource {
@@ -48,29 +42,6 @@ class TarifSettingDatasourceImpl implements TarifSettingDatasource {
     try {
       final res =
           await _client.dio.get<Map<String, dynamic>>('/pengaturan/pajak');
-      return _parse(res.data?['data'] as Map<String, dynamic>? ?? const {});
-    } catch (e) {
-      throw _client.toApiException(e);
-    }
-  }
-
-  @override
-  Future<TarifSetting> update({
-    required String target,
-    required DiscountType tipe,
-    required double nilai,
-    required String pin,
-  }) async {
-    try {
-      final res = await _client.dio.put<Map<String, dynamic>>(
-        '/pengaturan/pajak/cepat',
-        data: {
-          'target': target,
-          'tipe': tipe == DiscountType.amount ? 'amount' : 'percent',
-          'nilai': nilai,
-          'pin': pin,
-        },
-      );
       return _parse(res.data?['data'] as Map<String, dynamic>? ?? const {});
     } catch (e) {
       throw _client.toApiException(e);

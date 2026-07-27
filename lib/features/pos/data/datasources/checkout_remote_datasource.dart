@@ -146,6 +146,18 @@ class CheckoutRemoteDatasourceImpl implements CheckoutRemoteDatasource {
         if (p.diskon!.promoNama != null) 'promoNama': p.diskon!.promoNama,
       };
     }
+    if (p.pajakOverride != null) {
+      body['pajakOverride'] = {
+        'tipe': p.pajakOverride!.tipe,
+        'nilai': p.pajakOverride!.nilai,
+      };
+    }
+    if (p.layananOverride != null) {
+      body['layananOverride'] = {
+        'tipe': p.layananOverride!.tipe,
+        'nilai': p.layananOverride!.nilai,
+      };
+    }
     if (p.hold) body['hold'] = true;
     return body;
   }
