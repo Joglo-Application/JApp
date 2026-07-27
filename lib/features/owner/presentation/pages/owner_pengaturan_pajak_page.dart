@@ -72,8 +72,12 @@ class _OwnerPengaturanPajakPageState extends State<OwnerPengaturanPajakPage> {
         'pajakAktif': _pajakTokoAktif,
         'namaPajak': _namaPajakController.text.trim(),
         'pajakPersen': _angka(_persentasePajakController),
+        // Layar ini berbasis persen → kunci tipe ke 'percent', me-reset override
+        // Rupiah (amount) yang mungkin sempat diset dari POS.
+        'pajakTipe': 'percent',
         'biayaLayananAktif': _biayaLayananAktif,
         'biayaLayananPersen': _angka(_persentaseBiayaLayananController),
+        'biayaLayananTipe': 'percent',
         'ppnAktif': _ppnAktif,
         'ppnPersen': _angka(_persentasePpnController),
         'taxAktif': _taxAktif,

@@ -34,7 +34,11 @@ class ApiClient {
           handler.next(options);
         },
         onError: (error, handler) async {
-          if (error.response?.statusCode == 401) {
+          // 401 = sesi/token tidak valid → logout. TAPI verifikasi PIN yang
+          // salah juga bisa balas 401; itu bukan sesi habis, jadi jangan
+          // logout — biarkan pemanggil menampilkan "PIN salah".
+          if (error.response?.statusCode == 401 &&
+              !_isPinRequest(error.requestOptions)) {
             await TokenStorage.instance.clear();
             onUnauthorized?.call();
           }
@@ -52,6 +56,17 @@ class ApiClient {
   /// Invoked once when a request fails with `401` (token already cleared).
   /// The app wires this to redirect to the login screen.
   void Function()? onUnauthorized;
+
+  /// True bila request membawa PIN (verifikasi PIN supervisor). 401 dari
+  /// request semacam ini berarti "PIN salah", bukan sesi habis — jangan logout.
+  static bool _isPinRequest(RequestOptions options) {
+    if (options.path.contains('verify-pin')) return true;
+    final data = options.data;
+    if (data is Map && data['pin'] != null && '${data['pin']}'.isNotEmpty) {
+      return true;
+    }
+    return false;
+  }
 
   /// Converts any thrown error into a user-facing [ApiException].
   ApiException toApiException(Object error) {

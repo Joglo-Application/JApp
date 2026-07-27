@@ -14,17 +14,17 @@ import 'diskon_input.dart';
 class OrderSummaryTotals extends StatelessWidget {
   const OrderSummaryTotals({super.key});
 
-  /// Ketuk baris tarif (Pajak / Biaya Layanan) → minta PIN Supervisor, lalu buka
-  /// form (persen atau nominal Rupiah). Nilainya disimpan sebagai default toko
-  /// di server (berlaku untuk semua pesanan & bertahan setelah reload).
+  /// Ketuk baris tarif (Pajak / Biaya Layanan) → minta PIN Supervisor (diverifikasi
+  /// ke server), lalu buka form (persen atau nominal Rupiah). Nilainya dipakai
+  /// SEMENTARA untuk pesanan berjalan saja — ikut tersimpan saat bayar/hold, dan
+  /// direset ke default toko setelah pesanan selesai. Tidak mengubah default toko.
   Future<void> _editTarif(
     BuildContext context, {
     required String title,
     required DiscountType initialType,
-    required Future<bool> Function(DiscountType, double, String) save,
+    required void Function(DiscountType, double) apply,
     required String labelSukses,
   }) async {
-    final order = context.read<OrderProvider>();
     final messenger = ScaffoldMessenger.of(context);
 
     final pin = await showDialog<String>(
@@ -33,8 +33,6 @@ class OrderSummaryTotals extends StatelessWidget {
     );
     if (pin == null || !context.mounted) return;
 
-    // Form hanya mengumpulkan nilai + tipe; penyimpanan (butuh PIN) dilakukan
-    // setelah form ditutup.
     double? nilai;
     DiscountType? tipe;
     await showDialog<void>(
@@ -51,14 +49,8 @@ class OrderSummaryTotals extends StatelessWidget {
     );
     if (nilai == null || tipe == null) return; // dibatalkan
 
-    final ok = await save(tipe!, nilai!, pin);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          ok ? labelSukses : (order.submitError ?? 'Gagal memperbarui tarif'),
-        ),
-      ),
-    );
+    apply(tipe!, nilai!);
+    messenger.showSnackBar(SnackBar(content: Text(labelSukses)));
   }
 
   // Label tarif: tampilkan nilainya inline — '%' untuk persen, nominal Rupiah
@@ -104,8 +96,8 @@ class OrderSummaryTotals extends StatelessWidget {
             context,
             title: 'Tipe Biaya Layanan',
             initialType: order.layananType,
-            save: order.saveLayananSetting,
-            labelSukses: 'Biaya layanan diperbarui',
+            apply: order.setLayananOverride,
+            labelSukses: 'Biaya layanan pesanan ini diubah',
           ),
         ),
       if (order.pajakAktif)
@@ -116,8 +108,8 @@ class OrderSummaryTotals extends StatelessWidget {
             context,
             title: 'Tipe Pajak',
             initialType: order.pajakType,
-            save: order.savePajakSetting,
-            labelSukses: 'Pajak diperbarui',
+            apply: order.setPajakOverride,
+            labelSukses: 'Pajak pesanan ini diubah',
           ),
         ),
       if (order.redeemedPointCost != null)
