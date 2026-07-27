@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../../../core/config/api_config.dart';
 import '../../../../../../core/theme/app_colors.dart';
 import '../../../../../../core/theme/app_radius.dart';
 import '../../../../../../core/theme/app_spacing.dart';
@@ -29,8 +31,9 @@ class InventoriTable extends StatelessWidget {
       return Center(
         child: Text(
           provider.error!,
-          style: AppTypography.textTheme.bodyMedium
-              ?.copyWith(color: AppColors.error),
+          style: AppTypography.textTheme.bodyMedium?.copyWith(
+            color: AppColors.error,
+          ),
         ),
       );
     }
@@ -45,8 +48,9 @@ class InventoriTable extends StatelessWidget {
               ? Center(
                   child: Text(
                     'Tidak ada data inventori.',
-                    style: AppTypography.textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.onSurfaceVariant),
+                    style: AppTypography.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
                   ),
                 )
               : ListView.separated(
@@ -56,10 +60,8 @@ class InventoriTable extends StatelessWidget {
                     thickness: 1,
                     color: AppColors.outlineVariant,
                   ),
-                  itemBuilder: (context, index) => _InventoriRow(
-                    item: items[index],
-                    onTap: onTapItem,
-                  ),
+                  itemBuilder: (context, index) =>
+                      _InventoriRow(item: items[index], onTap: onTapItem),
                 ),
         ),
       ],
@@ -235,10 +237,8 @@ class _ProductAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Gambar yang dipilih lokal (file valid) tetap ditampilkan. `imageUrl` dari
-    // server dilewati karena belum ada backend gambar (sebagian menunjuk HTML,
-    // memicu ImageCodecException) — pakai avatar inisial sebagai gantinya.
-    if (item.localImagePath != null) {
+    // Foto lokal (cache mobile) diprioritaskan; Image.file tidak didukung di web.
+    if (!kIsWeb && item.localImagePath != null) {
       return ClipRRect(
         borderRadius: AppRadius.sm,
         child: Image.file(
@@ -249,6 +249,24 @@ class _ProductAvatar extends StatelessWidget {
         ),
       );
     }
+    // Foto dari server (imageUrl) — URL relatif diubah jadi absolut dulu.
+    final url = ApiConfig.resolveImageUrl(item.imageUrl);
+    if (url != null) {
+      return ClipRRect(
+        borderRadius: AppRadius.sm,
+        child: Image.network(
+          url,
+          width: 44,
+          height: 44,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _initialAvatar(),
+        ),
+      );
+    }
+    return _initialAvatar();
+  }
+
+  Widget _initialAvatar() {
     return Container(
       width: 44,
       height: 44,

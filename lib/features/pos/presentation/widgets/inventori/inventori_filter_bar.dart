@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../../../core/config/api_config.dart';
 import '../../../../../../core/theme/app_colors.dart';
 import '../../../../../../core/theme/app_radius.dart';
 import '../../../../../../core/theme/app_spacing.dart';
@@ -222,32 +224,12 @@ class _KategoriPickerDialog extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: AppSpacing.x4),
                 shrinkWrap: true,
                 children: [
-                  // ── Special filters ───────────────────────────────────────
+                  // ── Semua Kategori ────────────────────────────────────────
                   _SpecialFilterTile(
                     label: '[Semua Kategori]',
                     isSelected: selected == null && statusFilter == null,
                     onTap: () {
                       provider.setKategoriFilter(null);
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  _SpecialFilterTile(
-                    label: '[Peringatan Stok]',
-                    isSelected:
-                        statusFilter == InventoriStatusFilter.peringatanStok,
-                    onTap: () {
-                      provider.setStatusFilter(
-                          InventoriStatusFilter.peringatanStok);
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  _SpecialFilterTile(
-                    label: '[Tidak ada Stok]',
-                    isSelected:
-                        statusFilter == InventoriStatusFilter.tidakAdaStok,
-                    onTap: () {
-                      provider.setStatusFilter(
-                          InventoriStatusFilter.tidakAdaStok);
                       Navigator.of(context).pop();
                     },
                   ),
@@ -393,19 +375,27 @@ class _Thumbnail extends StatelessWidget {
   }
 
   Widget _buildImage(String path) {
-    if (!path.startsWith('http')) {
+    const fallback = Icon(
+      Icons.image_rounded,
+      color: AppColors.onPrimary,
+      size: 22,
+    );
+    // http(s) atau path server "/uploads/..." → gambar jaringan (web-safe).
+    if (path.startsWith('http') || path.startsWith('/uploads')) {
+      return Image.network(
+        ApiConfig.resolveImageUrl(path)!,
+        fit: BoxFit.cover,
+        errorBuilder: (ctx, err, st) => fallback,
+      );
+    }
+    // Sisanya = berkas lokal perangkat; Image.file tidak didukung di web.
+    if (!kIsWeb) {
       return Image.file(
         File(path),
         fit: BoxFit.cover,
-        errorBuilder: (ctx, err, st) =>
-            const Icon(Icons.image_rounded, color: AppColors.onPrimary, size: 22),
+        errorBuilder: (ctx, err, st) => fallback,
       );
     }
-    return Image.network(
-      path,
-      fit: BoxFit.cover,
-      errorBuilder: (ctx, err, st) =>
-          const Icon(Icons.image_rounded, color: AppColors.onPrimary, size: 22),
-    );
+    return fallback;
   }
 }

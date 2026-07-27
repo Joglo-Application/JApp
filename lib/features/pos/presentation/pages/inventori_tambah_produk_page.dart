@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -11,6 +8,8 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../owner/domain/entities/stok_gudang_item.dart';
+import '../../../supplier/presentation/widgets/foto_source_picker.dart';
+import '../../data/datasources/menu_remote_datasource.dart';
 import '../../domain/entities/create_menu_params.dart';
 import '../../domain/entities/menu_resep_input.dart';
 import '../widgets/inventori/inventori_form_widgets.dart';
@@ -23,8 +22,7 @@ class InventoriTambahProdukPage extends StatefulWidget {
       _InventoriTambahProdukPageState();
 }
 
-class _InventoriTambahProdukPageState
-    extends State<InventoriTambahProdukPage> {
+class _InventoriTambahProdukPageState extends State<InventoriTambahProdukPage> {
   final _namaCtrl = TextEditingController();
   final _hargaCtrl = TextEditingController();
   final _stokCtrl = TextEditingController();
@@ -32,14 +30,13 @@ class _InventoriTambahProdukPageState
   final _royaltyCtrl = TextEditingController();
   final _catatanCtrl = TextEditingController();
 
-  XFile? _pickedImage;
+  Uint8List? _pickedImageBytes; // untuk pratinjau web-safe (Image.memory)
+  String? _pickedFileName; // nama berkas foto (untuk content-type saat unggah)
   String? _kategori;
   bool _produkKhusus = false;
   bool _tampilkanDiPos = false;
   DateTimeRange? _tanggalKhusus;
   final List<ResepEntry> _resepEntries = [];
-
-  final _picker = ImagePicker();
 
   static const _kategoriList = [
     'Makanan',
@@ -84,39 +81,48 @@ class _InventoriTambahProdukPageState
         child: Column(
           children: [
             _buildHeader(context),
-            const Divider(
-                height: 1, thickness: 1, color: AppColors.outlineVariant),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x4,
-                  vertical: AppSpacing.x4,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildFotoSection(),
-                    _sectionDivider(),
-                    _buildNamaSection(),
-                    _sectionDivider(),
-                    _buildKategoriSection(),
-                    _sectionDivider(),
-                    _buildHargaSection(),
-                    _sectionDivider(),
-                    _buildLacakInventoriSection(),
-                    _sectionDivider(),
-                    _buildResepMakananSection(),
-                    _sectionDivider(),
-                    _buildRoyaltySection(),
-                    _sectionDivider(),
-                    _buildProdukKhususSection(),
-                    _sectionDivider(),
-                    _buildTampilkanDiPosSection(),
-                    _sectionDivider(),
-                    _buildCatatanSection(),
-                    const SizedBox(height: AppSpacing.x8),
-                  ],
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Kiri: blok unggah foto ──
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.x4),
+                    child: SizedBox(width: 480, child: _buildFotoSection()),
+                  ),
+                  // ── Kanan: form (tidak diubah) ──
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.x4,
+                        vertical: AppSpacing.x4,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildNamaSection(),
+                          _sectionDivider(),
+                          _buildKategoriSection(),
+                          _sectionDivider(),
+                          _buildHargaSection(),
+                          _sectionDivider(),
+                          _buildLacakInventoriSection(),
+                          _sectionDivider(),
+                          _buildResepMakananSection(),
+                          _sectionDivider(),
+                          _buildRoyaltySection(),
+                          _sectionDivider(),
+                          _buildProdukKhususSection(),
+                          _sectionDivider(),
+                          _buildTampilkanDiPosSection(),
+                          _sectionDivider(),
+                          _buildCatatanSection(),
+                          const SizedBox(height: AppSpacing.x8),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -126,13 +132,13 @@ class _InventoriTambahProdukPageState
   }
 
   Widget _sectionDivider() => const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.x4),
-        child: Divider(
-            height: 1, thickness: 1, color: AppColors.outlineVariant),
-      );
+    padding: EdgeInsets.symmetric(vertical: AppSpacing.x4),
+    child: Divider(height: 1, thickness: 1, color: AppColors.outlineVariant),
+  );
 
   Widget _buildHeader(BuildContext context) {
-    return Padding(
+    return Container(
+      color: AppColors.primary,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.x4,
         vertical: AppSpacing.x3,
@@ -145,7 +151,7 @@ class _InventoriTambahProdukPageState
             'Tambahkan Produk',
             style: AppTypography.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
-              color: AppColors.onSurface,
+              color: AppColors.onPrimary,
             ),
           ),
           const SizedBox(width: AppSpacing.x2),
@@ -154,8 +160,11 @@ class _InventoriTambahProdukPageState
             borderRadius: AppRadius.full,
             child: const Padding(
               padding: EdgeInsets.all(AppSpacing.x1),
-              child: Icon(Icons.close_rounded,
-                  size: 24, color: AppColors.onSurface),
+              child: Icon(
+                Icons.close_rounded,
+                size: 24,
+                color: AppColors.onPrimary,
+              ),
             ),
           ),
         ],
@@ -171,22 +180,46 @@ class _InventoriTambahProdukPageState
         const SizedBox(height: AppSpacing.x3),
         GestureDetector(
           onTap: _pickImage,
-          child: Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHighest,
-              borderRadius: AppRadius.sm,
-              border: Border.all(color: AppColors.outline),
+          child: _DashedBorder(
+            radius: 12,
+            color: AppColors.primary,
+            child: Container(
+              width: double.infinity,
+              height: 440,
+              decoration: BoxDecoration(
+                color: AppColors.primaryContainer.withValues(alpha: 0.25),
+                borderRadius: AppRadius.md,
+              ),
+              clipBehavior: Clip.antiAlias,
+              // Image.memory bekerja di web maupun mobile (Image.file tidak di web).
+              child: _pickedImageBytes != null
+                  ? Image.memory(_pickedImageBytes!, fit: BoxFit.cover)
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.cloud_upload_outlined,
+                          size: 48,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                        Text(
+                          'Upload Foto',
+                          style: AppTypography.textTheme.bodyMedium?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.x2),
+                        Text(
+                          'JPEG, PNG, atau WebP · maks 5 MB',
+                          style: AppTypography.textTheme.bodySmall?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: _pickedImage != null
-                ? Image.file(File(_pickedImage!.path), fit: BoxFit.cover)
-                : const Icon(
-                    Icons.add_photo_alternate_rounded,
-                    color: AppColors.onSurfaceVariant,
-                    size: 32,
-                  ),
           ),
         ),
       ],
@@ -194,8 +227,15 @@ class _InventoriTambahProdukPageState
   }
 
   Future<void> _pickImage() async {
-    final image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image != null) setState(() => _pickedImage = image);
+    // Pilih sumber (kamera/galeri) + persetujuan kamera lewat helper bersama.
+    final file = await pickFotoFromSource(context);
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _pickedImageBytes = bytes;
+      _pickedFileName = file.name;
+    });
   }
 
   Widget _buildNamaSection() {
@@ -228,8 +268,11 @@ class _InventoriTambahProdukPageState
             ),
             child: Row(
               children: [
-                const Icon(Icons.keyboard_arrow_down_rounded,
-                    color: AppColors.onSurfaceVariant, size: 20),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.onSurfaceVariant,
+                  size: 20,
+                ),
                 const SizedBox(width: AppSpacing.x2),
                 Text(
                   _kategori ?? 'Pilih kategori',
@@ -477,16 +520,37 @@ class _InventoriTambahProdukPageState
   String _formatDate(DateTime dt) =>
       '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
 
-  void _onSimpan() {
+  Future<void> _onSimpan() async {
     if (!_canSave) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = GoRouter.of(context);
+
+    // Foto (bila ada) diunggah dulu; URL-nya disimpan bersama menu.
+    String? imageUrl;
+    if (_pickedImageBytes != null) {
+      try {
+        imageUrl = await MenuRemoteDatasourceImpl().uploadFoto(
+          bytes: _pickedImageBytes!,
+          namaFile: _pickedFileName ?? 'foto.jpg',
+        );
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Foto gagal diunggah, coba lagi')),
+        );
+        return;
+      }
+    }
+
     // Sent to POST /menus: nama, kategori, harga, lacak inventori
-    // (stok/stokMinimum), resep, royalty point, produk khusus + tanggal, and
-    // catatan. (Foto has no backend field yet and is not sent.)
+    // (stok/stokMinimum), resep, royalty point, produk khusus + tanggal,
+    // catatan, dan imageUrl.
     final resep = _resepEntries
-        .map((e) => MenuResepInput(
-              bahanId: e.item.bahanId,
-              jumlahPakai: double.tryParse(e.jumlah.text.trim()) ?? 0,
-            ))
+        .map(
+          (e) => MenuResepInput(
+            bahanId: e.item.bahanId,
+            jumlahPakai: double.tryParse(e.jumlah.text.trim()) ?? 0,
+          ),
+        )
         .where((r) => r.jumlahPakai > 0)
         .toList();
 
@@ -494,7 +558,7 @@ class _InventoriTambahProdukPageState
     final isKhusus = _produkKhusus && _tanggalKhusus != null;
     final catatan = _catatanCtrl.text.trim();
 
-    context.pop(
+    navigator.pop(
       CreateMenuParams(
         namaMenu: _namaCtrl.text.trim(),
         kategori: _kategori!,
@@ -507,6 +571,7 @@ class _InventoriTambahProdukPageState
         produkKhususMulai: isKhusus ? _apiDate(_tanggalKhusus!.start) : null,
         produkKhususSelesai: isKhusus ? _apiDate(_tanggalKhusus!.end) : null,
         catatan: catatan.isEmpty ? null : catatan,
+        imageUrl: imageUrl,
       ),
     );
   }
@@ -516,3 +581,60 @@ class _InventoriTambahProdukPageState
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
 
+// ── Dashed border ─────────────────────────────────────────────────────────────
+
+class _DashedBorder extends StatelessWidget {
+  const _DashedBorder({
+    required this.child,
+    required this.radius,
+    required this.color,
+  });
+  final Widget child;
+  final double radius;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _DashedRRectPainter(radius: radius, color: color),
+      child: child,
+    );
+  }
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  _DashedRRectPainter({required this.radius, required this.color});
+  final double radius;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    const dash = 6.0;
+    const gap = 5.0;
+    final source = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    final dashed = Path();
+    for (final metric in source.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = distance + dash;
+        dashed.addPath(
+          metric.extractPath(distance, next.clamp(0.0, metric.length)),
+          Offset.zero,
+        );
+        distance = next + gap;
+      }
+    }
+    canvas.drawPath(dashed, paint);
+  }
+
+  @override
+  bool shouldRepaint(_DashedRRectPainter oldDelegate) =>
+      oldDelegate.radius != radius || oldDelegate.color != color;
+}

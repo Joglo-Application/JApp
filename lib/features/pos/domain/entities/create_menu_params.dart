@@ -16,6 +16,7 @@ class CreateMenuParams {
     this.produkKhususMulai,
     this.produkKhususSelesai,
     this.catatan,
+    this.imageUrl,
   });
 
   final String namaMenu;
@@ -36,4 +37,7 @@ class CreateMenuParams {
   final String? produkKhususMulai;
   final String? produkKhususSelesai;
   final String? catatan;
+
+  /// URL foto yang sudah diunggah (POST /upload) — disimpan bersama menu.
+  final String? imageUrl;
 }
