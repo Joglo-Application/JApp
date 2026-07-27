@@ -44,10 +44,12 @@ class OrderProvider extends ChangeNotifier {
   // Kode sesi audit-log untuk order berjalan (dibuat lazily, direset saat clear).
   String? _kodeTransaksi;
 
-  // Tarif toko (Pajak & Biaya Layanan) — default terpersist di server (grup
-  // pengaturan `pajak`). Dimuat via [loadTarifSetting] saat POS dibuka, diubah
-  // lewat [savePajakSetting] / [saveLayananSetting] (ketuk baris terkait → PIN
-  // supervisor). Nilai berlaku untuk semua pesanan.
+  // Tarif toko (Pajak & Biaya Layanan). Baseline default dimuat dari server
+  // (grup pengaturan `pajak`) via [loadTarifSetting] saat POS dibuka. Nilai
+  // "efektif" (_pajakType/_pajakValue dst.) bisa di-override SEMENTARA per
+  // pesanan lewat POS (PIN supervisor) — override ikut terkirim saat pesanan
+  // dibuat, lalu direset ke baseline saat [clear]. Owner mengubah baseline
+  // lewat layar Pengaturan Pajak (bukan dari sini).
   DiscountType _pajakType = DiscountType.percent;
 
   /// Angka persen (mis. 10) bila [_pajakType] percent, atau nominal Rupiah
@@ -58,6 +60,14 @@ class OrderProvider extends ChangeNotifier {
   DiscountType _layananType = DiscountType.percent;
   double _layananValue = 5;
   bool _layananAktif = true;
+
+  // Baseline default toko (untuk reset & menentukan apakah ada override).
+  DiscountType _storePajakType = DiscountType.percent;
+  double _storePajakValue = 5;
+  bool _storePajakAktif = true;
+  DiscountType _storeLayananType = DiscountType.percent;
+  double _storeLayananValue = 5;
+  bool _storeLayananAktif = true;
 
   final List<OrderItem> _items = [];
   String _customerName = '';
@@ -255,89 +265,70 @@ class OrderProvider extends ChangeNotifier {
   double get taxAmount => serviceAmount + pajakAmount;
 
   /// Muat default Pajak & Biaya Layanan toko dari server (dipanggil saat POS
-  /// dibuka). Best-effort: bila gagal, tetap pakai nilai terakhir/awal.
+  /// dibuka). Mengisi baseline sekaligus nilai efektif. Best-effort: bila gagal,
+  /// tetap pakai nilai terakhir/awal.
   Future<void> loadTarifSetting() async {
     try {
       final s = await _tarifDatasource.fetch();
-      _pajakType = s.pajak.tipe;
-      _pajakValue = s.pajak.nilai;
-      _pajakAktif = s.pajak.aktif;
-      _layananType = s.layanan.tipe;
-      _layananValue = s.layanan.nilai;
-      _layananAktif = s.layanan.aktif;
+      _storePajakType = _pajakType = s.pajak.tipe;
+      _storePajakValue = _pajakValue = s.pajak.nilai;
+      _storePajakAktif = _pajakAktif = s.pajak.aktif;
+      _storeLayananType = _layananType = s.layanan.tipe;
+      _storeLayananValue = _layananValue = s.layanan.nilai;
+      _storeLayananAktif = _layananAktif = s.layanan.aktif;
       notifyListeners();
     } catch (_) {
       // Abaikan; POS tetap jalan dengan nilai default.
     }
   }
 
-  /// Ubah default Pajak toko (ketuk "Pajak" + PIN supervisor).
-  Future<bool> savePajakSetting(DiscountType type, double value, String pin) =>
-      _saveTarif(
-        target: 'pajak',
-        type: type,
-        value: value,
-        pin: pin,
-        oldDesc: _pajakDesc,
-        apply: (s) {
-          _pajakType = s.pajak.tipe;
-          _pajakValue = s.pajak.nilai;
-          _pajakAktif = s.pajak.aktif;
-        },
-      );
-
-  /// Ubah default Biaya Layanan toko (ketuk "Biaya Layanan" + PIN supervisor).
-  Future<bool> saveLayananSetting(DiscountType type, double value, String pin) =>
-      _saveTarif(
-        target: 'layanan',
-        type: type,
-        value: value,
-        pin: pin,
-        oldDesc: _layananDesc,
-        apply: (s) {
-          _layananType = s.layanan.tipe;
-          _layananValue = s.layanan.nilai;
-          _layananAktif = s.layanan.aktif;
-        },
-      );
-
-  /// Persist satu tarif ([target] = 'pajak' | 'layanan') ke server lalu berlaku
-  /// untuk semua pesanan berikutnya. [value] = angka persen (percent) atau
-  /// nominal Rupiah (amount).
-  Future<bool> _saveTarif({
-    required String target,
-    required DiscountType type,
-    required double value,
-    required String pin,
-    required String Function() oldDesc,
-    required void Function(TarifSetting) apply,
-  }) async {
-    if (_isSubmitting) return false;
-    _isSubmitting = true;
-    _submitError = null;
+  /// Override SEMENTARA Pajak untuk pesanan berjalan (ketuk "Pajak" + PIN
+  /// supervisor). Hanya lokal — ikut terkirim saat pesanan dibuat, lalu direset
+  /// ke baseline default toko saat [clear]. [value] = angka persen atau nominal Rp.
+  void setPajakOverride(DiscountType type, double value) {
+    final v = value < 0 ? 0.0 : value;
+    final old = _pajakDesc();
+    _pajakType = type;
+    _pajakValue = v;
+    _pajakAktif = true;
+    _log('UPDATE_TAX', '$old -> ${_pajakDesc()} (pesanan ini)');
     notifyListeners();
-    try {
-      final old = oldDesc();
-      final s = await _tarifDatasource.update(
-        target: target,
-        tipe: type,
-        nilai: value < 0 ? 0 : value,
-        pin: pin,
-      );
-      apply(s);
-      _log('UPDATE_TAX', '$old -> ${oldDesc()}');
-      return true;
-    } on ApiException catch (e) {
-      _submitError = e.message;
-      return false;
-    } catch (_) {
-      _submitError = 'Gagal memperbarui tarif.';
-      return false;
-    } finally {
-      _isSubmitting = false;
-      notifyListeners();
-    }
   }
+
+  /// Override SEMENTARA Biaya Layanan untuk pesanan berjalan.
+  void setLayananOverride(DiscountType type, double value) {
+    final v = value < 0 ? 0.0 : value;
+    final old = _layananDesc();
+    _layananType = type;
+    _layananValue = v;
+    _layananAktif = true;
+    _log('UPDATE_TAX', 'Layanan $old -> ${_layananDesc()} (pesanan ini)');
+    notifyListeners();
+  }
+
+  bool get _pajakOverridden =>
+      _pajakType != _storePajakType ||
+      _pajakValue != _storePajakValue ||
+      _pajakAktif != _storePajakAktif;
+
+  bool get _layananOverridden =>
+      _layananType != _storeLayananType ||
+      _layananValue != _storeLayananValue ||
+      _layananAktif != _storeLayananAktif;
+
+  TarifOverrideParams? get _pajakOverrideParams => _pajakOverridden
+      ? TarifOverrideParams(
+          tipe: _pajakType == DiscountType.percent ? 'percent' : 'amount',
+          nilai: _pajakValue,
+        )
+      : null;
+
+  TarifOverrideParams? get _layananOverrideParams => _layananOverridden
+      ? TarifOverrideParams(
+          tipe: _layananType == DiscountType.percent ? 'percent' : 'amount',
+          nilai: _layananValue,
+        )
+      : null;
 
   String _pajakDesc() => _pajakType == DiscountType.percent
       ? '${_pajakValue.toStringAsFixed(0)}%'
@@ -627,6 +618,8 @@ class OrderProvider extends ChangeNotifier {
         items: items.map(_toItemParams).toList(),
         customerNama: customerNama.isEmpty ? null : customerNama,
         orderType: _apiOrderType(effectiveOrderType),
+        pajakOverride: _pajakOverrideParams,
+        layananOverride: _layananOverrideParams,
         hold: true,
       ));
       return true;
@@ -757,6 +750,8 @@ class OrderProvider extends ChangeNotifier {
       mejaId: _mejaId,
       memberId: _memberId,
       diskon: diskon,
+      pajakOverride: _pajakOverrideParams,
+      layananOverride: _layananOverrideParams,
       hold: hold,
     );
   }
@@ -804,6 +799,13 @@ class OrderProvider extends ChangeNotifier {
     _redeemRewardName = null;
     _redeemedItemId = null;
     _redeemDisplayValue = null;
+    // Buang override tarif sementara → kembali ke baseline default toko.
+    _pajakType = _storePajakType;
+    _pajakValue = _storePajakValue;
+    _pajakAktif = _storePajakAktif;
+    _layananType = _storeLayananType;
+    _layananValue = _storeLayananValue;
+    _layananAktif = _storeLayananAktif;
     notifyListeners();
   }
 }
